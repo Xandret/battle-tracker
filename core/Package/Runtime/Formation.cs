@@ -146,6 +146,29 @@ namespace BattleCore
             return new Footprint { Front = Math.Max(1, Math.Ceiling(n / ranks) * f.PerMan), Depth = Math.Max(1, ranks * f.RankDepth) };
         }
 
+        // Г136: место командира по строю — точка в осях строя (x вправо, y назад, метры от центра рамки fp) и признак outside: за строем
+        // или в середине кольца (свита — кольцом вокруг него, GuardRing); иначе он на шеренгу впереди первой шеренги, свита — ближайшие в строю. column — строй сложен в походную колонну
+        // (узость): командир во главе. Интерфейс берёт точку отсюда (подсказка формы строя), сам ничего не считает
+        public static (double x, double y, bool outside) CommanderSpot(Unit u, Footprint fp, Rules r, bool column = false)
+        {
+            var f = For(u, r); var C = r.Command; var form = FormOf(u);
+            double front = -fp.Depth / 2 - f.RankDepth / 2;   // на шеренгу впереди первой шеренги — ведёт строй
+            if (form == Form.Square || form == Form.Circle) return (0, 0, true);
+            if (form == Form.Wedge || column) return (0, front, false);
+            bool horse = BattleMap.IsHorse(u);
+            if (!horse && (u.Type == "archer" || u.Weapon == "ranged")) return (0, fp.Depth / 2 + C.BehindGapM, true);
+            if (!horse && u.Discipline <= C.MilitiaDisc) return (0, fp.Depth / 2 + C.BehindGapM, true);
+            if (form == Form.Crescent) return (0, front + fp.Depth - f.Ranks * f.RankDepth, false);   // середина полумесяца отнесена назад — первая шеренга там
+            return (0, front, false);
+        }
+        public static (double x, double y, bool outside) CommanderSpot(Unit u, Rules r) => CommanderSpot(u, Of(u, r), r);
+        // места свиты вокруг командира, стоящего вне строя: k-й — кольцами по 6 с шагом GuardRingM (оси строя, от точки командира)
+        public static (double x, double y) GuardRing(int k, Rules r)
+        {
+            int ring = k / 6; double a = (k % 6 + (ring % 2) * 0.5) * Math.PI / 3, rad = (ring + 1) * r.Command.GuardRingM;
+            return (Math.Sin(a) * rad, Math.Cos(a) * rad);
+        }
+
         // Г106: контур строя для рамки-призрака — точки (x, y) в метрах относительно центра и курса (x вправо, y назад), замкнутый
         public static double[] Outline(Unit u, Rules r, string shape = null)
         {

@@ -412,6 +412,7 @@ namespace BattleCore
             if (m.Fleeing) { if (o.Kind == OrderKind.Rally) m.RallyPending = true; return; }   // бегущий слышит только «сплотить» (Г72)
             if (o.Kind == OrderKind.Rally) return;
             if (InDuel(m)) return;   // Г108: во время поединка отряд стоит, приказов не слушает
+            if (o.Shape != null && MenMode) SetShape(m, o.Shape);   // Г136: перестроение на ходу — места занимаются сразу, с приказа, а не у точки
             aimed.Remove(m);
             if (o.Kind == OrderKind.Move || o.Kind == OrderKind.Retreat || o.Kind == OrderKind.Attack && !Shooter(m)) m.Garrisoned = false;   // Г104: уходит со стены
             if (o.Kind == OrderKind.Retreat)
@@ -551,6 +552,22 @@ namespace BattleCore
             MoveSim.Step(Movers, Geo, R, k);
             Prof.Add(0, ref pb);
             for (int i = 0; i < Movers.Count; i++) RunUp(Movers[i], before[i]);
+            if (MenMode && R.Command.On && k % contactEvery == 0)
+                foreach (var m in Movers)
+                {
+                    if (!OnField(m) || m.Fleeing) continue;
+                    // Г136: строй сменился (колонна, разворот, форма) — командир и свита идут на свои места по новому строю
+                    // (перепроверка — каждые полсекунды: колонны на ходу доезжают до новых мест не сразу, ближайшее к точке место меняется)
+                    // свита пересаживается целиком раз в 10 с (и при каждой пересадке командира)
+                    if (m.CommanderMan != null) SeatCommander(m, k % (contactEvery * 20) == 0);
+                    // перестроение на ходу: пока заметная доля бойцов далеко от своих мест — отряд в беспорядке (Г111 п.2)
+                    if (m.Reshaping)
+                    {
+                        if (m.AwayN > R.Command.ReshapeShare * Math.Max(1, m.Men.Count)) m.DisorderUntil = Math.Max(m.DisorderUntil, m.Steps + contactEvery + 1);
+                        else if (m.Steps > m.ReshapeFrom + contactEvery) m.Reshaping = false;
+                    }
+                    else m.ReshapeFrom = m.Steps;
+                }
             foreach (var m in Movers) if (m.Fleeing) EdgeCheck(m, t + dt);
             if (k % contactEvery == 0) { Contacts(t); Prof.Add(1, ref pb); Envelop(); TryRally(t); foreach (var m in Movers) if (m.Fleeing) OwnFleeCourses(m); }
             Prof.Add(2, ref pb);
@@ -1274,15 +1291,17 @@ namespace BattleCore
                 // Г87: тело из k человек принимает потери по одной, пока не падёт; каждая — павший на месте тела
                 while (left > 0 && x.Alive)
                 {
-                    x.Wound(); left--;
-                    double dir = foe != null ? Math.Atan2(x.Y - foe.P.Y, x.X - foe.P.X) * 180 / Math.PI : (x.Facing + 90);   // от врага — за спину
+                    var v = Shielded(m, x);   // Г136: удар по командиру принимает свита или держит доспех
+                    v.Wound(); left--;
+                    double dir = foe != null ? Math.Atan2(v.Y - foe.P.Y, v.X - foe.P.X) * 180 / Math.PI : (v.Facing + 90);   // от врага — за спину
                     double u = look();
                     Deaths.Add(new Death
                     {
-                        X = x.X, Y = x.Y, T = curT, Facing = x.Facing + (look() - 0.5) * 60, Dir = dir + (look() - 0.5) * 50,
-                        UnitId = m.P.U.Id, ManId = x.Id, Part = u < 0.25 ? "head" : u < 0.8 ? "torso" : "legs",
-                        Killed = MoveSim.Hash01(m.P.U.Id, x.Id, 16) < killedShare,
+                        X = v.X, Y = v.Y, T = curT, Facing = v.Facing + (look() - 0.5) * 60, Dir = dir + (look() - 0.5) * 50,
+                        UnitId = m.P.U.Id, ManId = v.Id, Part = u < 0.25 ? "head" : u < 0.8 ? "torso" : "legs",
+                        Killed = MoveSim.Hash01(m.P.U.Id, v.Id, 16) < killedShare,
                     });
+                    if (v != x) break;
                 }
             }
         }
@@ -1587,6 +1606,7 @@ namespace BattleCore
             if (Math.Abs(was.Depth - now.Depth) < 1e-9 && Math.Abs(was.Front - now.Front) < 1e-9) return false;
             m.LaidMen = -1;   // раскладка заново, потерь не было
             Relayout(m);
+            m.Reshaping = true;   // Г136: перестроение на ходу — в беспорядке, пока бойцы меняются местами
             m.Reforming = true;   // пока бойцы идут на новые места — без жёстких (Г86) и вполсилы на ходу (Г60)
             events.Add($"«{m.P.U.Name}»: перестроение — {RanksName(m.P.U)} ({now.Front:0} × {now.Depth:0} м)");
             return true;
@@ -1600,7 +1620,7 @@ namespace BattleCore
             if (shape == "open" || shape == "close") return SetOpen(m, shape == "open");
             var u = m.P.U;
             u.Shape = shape == "line" ? "" : shape;
-            m.LaidMen = -1; Relayout(m); m.Reforming = true;
+            m.LaidMen = -1; Relayout(m); m.Reforming = true; m.Reshaping = true;
             var fp = m.P.Fp;
             events.Add($"«{u.Name}»: перестроение — {ShapeName(u)} ({fp.Front:0} × {fp.Depth:0} м)");
             return true;
@@ -1624,7 +1644,7 @@ namespace BattleCore
         {
             if (m.Gone || m.Fleeing || m.P.Figs.Count == 0 || m.P.U.Open == open) return false;
             m.P.U.Open = open;
-            m.LaidMen = -1; Relayout(m); m.Reforming = true;
+            m.LaidMen = -1; Relayout(m); m.Reforming = true; m.Reshaping = true;
             events.Add($"«{m.P.U.Name}»: ряды {(open ? "разомкнуты" : "сомкнуты")} ({m.P.Fp.Front:0} × {m.P.Fp.Depth:0} м)");
             return true;
         }

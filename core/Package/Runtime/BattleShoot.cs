@@ -535,7 +535,7 @@ namespace BattleCore
             double pOut = 1 / Math.Max(R.Defense.MinDivisor, eq / R.Defense.RangedEqDiv);
             if (D.Cmdr != null && D.Cmdr.BuffDef != 0) pOut *= Math.Max(0, 1 - D.Cmdr.BuffDef / 100);
             if (Ctx.Rng() >= pOut) return false;
-            if (body.Man != null) body.Man.Wound(); else body.Alive = false;   // падает тот самый боец (Г75); Г87 — один из k
+            if (body.Man != null) Shielded(victim, body.Man).Wound(); else body.Alive = false;   // падает тот самый боец (Г75); Г87 — один из k
             victim.P.U.Soldiers -= 1;
             victim.ShotDown++;
             double wPart = RR.PartLethality[part];

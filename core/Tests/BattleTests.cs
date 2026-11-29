@@ -356,7 +356,125 @@ static class BattleTests
             bt.Order(a, Attack(2)); bt.Turn(); bt.Turn();
             int kept = a.Guard.Count(set0.Contains), dead = set0.Count(x => !x.Alive);
             True(a.Guard.Count == R.Duel.GuardN && kept + dead >= R.Duel.GuardN, $"в схватке: свита {a.Guard.Count}, прежних {kept}, павших из прежних {dead}");
-            True(a.Guard.All(x => x.Alive && JsMath.Hypot(x.X - cm.X, x.Y - cm.Y) < 8) || !cm.Alive, $"свита разбрелась: до {a.Guard.Max(x => JsMath.Hypot(x.X - cm.X, x.Y - cm.Y)):0} м от полководца");
+            True(a.Guard.All(x => x.Alive && JsMath.Hypot(x.X - cm.X, x.Y - cm.Y) < 10 /* Г136: командир на шеренгу впереди строя — было 8 */) || !cm.Alive, $"свита разбрелась: до {a.Guard.Max(x => JsMath.Hypot(x.X - cm.X, x.Y - cm.Y)):0} м от полководца");
+        });
+
+        // ── Г136: строи с командиром ──
+        yield return ("Г136: место командира по строю — клин: на острие; линия: центр первой шеренги у конницы и дружины, за строем у ополчения; стрелки — за строем; каре — в середине; свита — вплотную к нему", () =>
+        {
+            (double lx, double ly, double depth, double rd, double guardMax, double off, bool spot) Seat(string tpl, string shape)
+            {
+                var bt = new Battle(Open(1000, 1000), R, new EngineContext { Rng = new Mulberry32(136).Next, CommanderOf = u => u.Id == 1 ? new Commander { Id = 1, Name = "Воевода", FactionId = 1 } : null });
+                var a = bt.Add(Templates.Get(tpl).Make(1, "Отряд", 600, 1), 500, 500, 0); a.P.U.CommanderId = 1;
+                if (shape != null) True(bt.SetShape(a, shape), $"{tpl}: строй {shape} не принят");
+                bt.Order(a, new MoveOrder { Kind = OrderKind.Hold }); bt.Turn(); bt.Turn();
+                var cm = a.CommanderMan; True(cm != null && a.Guard.Count == R.Duel.GuardN, $"{tpl} {shape}: командир {cm != null}, свита {a.Guard.Count}");
+                var h = Soldiers.HomeOf(a, cm); a.P.ToLocal(h.x, h.y, out var lx, out var ly);
+                double gm = a.Guard.Max(x => { var q = Soldiers.HomeOf(a, x); return JsMath.Hypot(q.x - h.x, q.y - h.y); });
+                return (lx, ly, a.P.Fp.Depth, Formation.For(a.P.U, R).RankDepth, gm, JsMath.Hypot(cm.X - h.x, cm.Y - h.y), cm.SpotOn);
+            }
+            foreach (var (tpl, shape, where) in new[] { ("infantry", (string)null, "front"), ("knights", null, "front"), ("militia", null, "behind"), ("archers", null, "behind"), ("infantry", "wedge", "front"), ("knights", "wedge", "front"), ("infantry", "square", "center"), ("infantry", "circle", "center") })
+            {
+                var q = Seat(tpl, shape); string id = $"{tpl} {shape ?? "line"}";
+                True(Math.Abs(q.lx) < (shape == "wedge" ? 5 : 3), $"{id}: командир не по оси строя — x {q.lx:0.0} м");
+                if (where == "front") True(q.ly < -q.depth / 2 && q.ly > -q.depth / 2 - 1.5 * q.rd, $"{id}: командир не впереди первой шеренги — y {q.ly:0.0} x {q.lx:0.0} при глубине {q.depth:0.0}");
+                if (where == "behind") True(q.ly > q.depth / 2 && q.spot, $"{id}: командир не за строем — y {q.ly:0.0} при глубине {q.depth:0.0}");
+                if (where == "center") True(Math.Abs(q.ly) < 1 && q.spot, $"{id}: командир не в середине — y {q.ly:0.0}");
+                True(q.guardMax < (shape == "wedge" ? 2 : 1) * (tpl == "knights" ? 8 : 5), $"{id}: свита не вплотную (у острия клина мест мало — допуск вдвое; до {q.guardMax:0.0} м) — до {q.guardMax:0.0} м от командира по местам");
+                True(q.off < 1.5, $"{id}: за два хода командир не дошёл до своего места — {q.off:0.0} м");
+            }
+            // ядро отдаёт интерфейсу то же место без боя
+            var u0 = Templates.Get("infantry").Make(9, "Клин", 600, 1); u0.Shape = "wedge";
+            var sp = Formation.CommanderSpot(u0, R); var fp0 = Formation.Of(u0, R);
+            True(!sp.outside && Math.Abs(sp.x) < 1e-9 && sp.y < -fp0.Depth / 2 && sp.y > -fp0.Depth / 2 - Formation.For(u0, R).RankDepth, $"CommanderSpot клина: ({sp.x:0.0}, {sp.y:0.0}) при глубине {fp0.Depth:0.0}");
+        });
+
+        yield return ("Г136: колонна и разворот — в узости командир переходит во главу колонны; при развороте кругом строй не ждёт стоя, а идёт вполсилы, пока командир обгоняет его и встаёт во главе", () =>
+        {
+            var ctx = new EngineContext { Rng = new Mulberry32(137).Next, CommanderOf = u => u.Id == 1 ? new Commander { Id = 1, Name = "Воевода", FactionId = 1 } : null };
+            // узость: стена с проходом 20 м
+            var geo = Open(1000, 1000);
+            Terrain.PaintRect(geo.Map, "t", 0, 100, 199, 101, Terrain.Id("wall")); Terrain.PaintRect(geo.Map, "t", 98, 100, 101, 101, Terrain.Id("field"));
+            var bt = new Battle(geo, R, ctx);
+            var a = bt.Add(Templates.Get("infantry").Make(1, "Дружина", 600, 1), 500, 700, 0); a.P.U.CommanderId = 1;
+            bt.Order(a, new MoveOrder { X = 500, Y = 300, Facing = 0 });
+            int inCol = 0, headSeat = 0; double bestOff = double.MaxValue;
+            for (int t = 0; t < 6 && !a.Done; t++)
+                bt.Turn(tt =>
+                {
+                    if (a.Cols >= a.NominalCols || a.CommanderMan == null) return;
+                    inCol++;
+                    var h = Soldiers.HomeOf(a, a.CommanderMan); a.P.ToLocal(h.x, h.y, out var lx, out var ly);
+                    // во главе — его место не дальше полутора шеренг от самого переднего места отряда (места меряются по бойцам: колонны на ходу чуть отстают от рамки)
+                    double minLy = double.MaxValue;
+                    foreach (var x in a.Men) { if (!x.Alive || x.Fig == null) continue; var q = Soldiers.HomeOf(a, x); a.P.ToLocal(q.x, q.y, out _, out var qy); if (qy < minLy) minLy = qy; }
+                    if (ly < minLy + 1.5 * Formation.For(a.P.U, R).RankDepth && Math.Abs(lx) < 3) { headSeat++; bestOff = Math.Min(bestOff, JsMath.Hypot(a.CommanderMan.X - h.x, a.CommanderMan.Y - h.y)); }
+                });
+            True(inCol > 100 && headSeat > inCol * 0.8, $"в колонне шагов {inCol}, из них место командира во главе — {headSeat}");
+            True(bestOff < 2, $"командир до главы колонны не дошёл: ближе всего {bestOff:0.0} м");
+            // разворот кругом: цель строго сзади
+            var bt2 = new Battle(Open(1000, 1000), R, ctx);
+            var b = bt2.Add(Templates.Get("infantry").Make(1, "Дружина", 600, 1), 500, 400, 0); b.P.U.CommanderId = 1;
+            bt2.Order(b, new MoveOrder { Kind = OrderKind.Hold }); bt2.Turn();
+            var cm = b.CommanderMan; var h0 = Soldiers.HomeOf(b, cm);
+            True(cm != null && h0.y < b.P.Y, "до разворота командир не в первой шеренге (север)");
+            bt2.Order(b, new MoveOrder { X = 500, Y = 650, Facing = 180 });
+            int slowSteps = 0, movingWhileFar = 0;
+            bt2.Turn(tt =>
+            {
+                var h = Soldiers.HomeOf(b, cm); bool far = JsMath.Hypot(cm.X - h.x, cm.Y - h.y) > R.Command.FarM;
+                if (far) { slowSteps++; if (b.Vs > 0.1) movingWhileFar++; }
+            });
+            var h1 = Soldiers.HomeOf(b, cm);
+            True(b.AboutN == 1 && h1.y > b.P.Y, $"после разворота (разворотов {b.AboutN}) место командира не во главе: y {h1.y:0} при центре {b.P.Y:0}");
+            True(slowSteps > 20 && movingWhileFar > slowSteps * 0.5 && b.CmdWaitSec > 1, $"пока командир обгонял строй ({slowSteps} шагов), отряд шёл {movingWhileFar} шагов; вполсилы {b.CmdWaitSec:0.0} с");
+            True(JsMath.Hypot(cm.X - h1.x, cm.Y - h1.y) < R.Command.FarM && b.Spent < BattleMap.UnitSpeed(b.P.U, R) - 1, $"к концу хода командир в {JsMath.Hypot(cm.X - h1.x, cm.Y - h1.y):0.0} м от места; нормы {b.Spent:0} (недобор — шёл вполсилы)");
+        });
+
+        yield return ("Г136: перестроение на ходу — приказ «идти клином»: места занимаются сразу, с приказа; пока бойцы меняются местами, отряд в беспорядке (Г111 п.2), потом порядок возвращается; командир — на острие", () =>
+        {
+            var bt = new Battle(Open(1000, 1200), R, new EngineContext { Rng = new Mulberry32(138).Next, CommanderOf = u => u.Id == 1 ? new Commander { Id = 1, Name = "Воевода", FactionId = 1 } : null });
+            var a = bt.Add(Templates.Get("infantry").Make(1, "Дружина", 600, 1), 500, 1000, 0); a.P.U.CommanderId = 1;
+            bt.Order(a, new MoveOrder { X = 500, Y = 700, Facing = 0, Shape = "wedge" });
+            True(a.P.U.Shape == "wedge" && a.Reshaping, $"строй сменился с приказа: {a.P.U.Shape}, перестраивается {a.Reshaping}");
+            int dis = 0, movedDis = 0, steps = 0;
+            bt.Turn(tt => { steps++; if (a.Disordered) { dis++; if (a.Vs > 0.1) movedDis++; } });
+            True(dis > 20 && movedDis > dis * 0.5, $"в беспорядке {dis} шагов из {steps}, из них на ходу {movedDis}");
+            bt.Turn(); bt.Turn();
+            var cm = a.CommanderMan; var h = Soldiers.HomeOf(a, cm); a.P.ToLocal(h.x, h.y, out var lx, out var ly);
+            True(a.Done && !a.Reshaping && !a.Disordered, $"дошёл {a.Done}, перестраивается {a.Reshaping}, беспорядок {a.Disordered}; далеко от мест {a.AwayN} из {a.Men.Count}, идут на места {a.SeekingN}, y {a.P.Y:0}, нормы {a.Spent:0}, вполсилы из-за командира {a.CmdWaitSec:0} с, Reforming {a.Reforming}, отстало колонн {a.LagColsN}, застряло {a.FarLagN}");
+            double minLy = a.Men.Where(x => x.Alive && x.Fig != null).Min(x => { var q = Soldiers.HomeOf(a, x); a.P.ToLocal(q.x, q.y, out _, out var qy); return qy; });
+            True(Math.Abs(lx) < 5 && ly < minLy + 1.5 * Formation.For(a.P.U, R).RankDepth && JsMath.Hypot(cm.X - h.x, cm.Y - h.y) < 2, $"командир не на острие клина: место ({lx:0.0}, {ly:0.0}) при глубине {a.P.Fp.Depth:0.0}, до места {JsMath.Hypot(cm.X - h.x, cm.Y - h.y):0.0} м");
+        });
+
+        yield return ("Г136: командир дерётся как боец — в первой шеренге он под ударом, но часть ударов принимает свита и держит доспех: за бой падает реже рядового первой шеренги; число потерь — по столу (с правилом и без — одно и то же)", () =>
+        {
+            (int cmdFalls, double lost, int shield) Run(bool on)
+            {
+                var r = new Rules(); r.Command.GuardTakeShare = on ? R.Command.GuardTakeShare : 0; r.Command.ArmorSave = on ? R.Command.ArmorSave : 0;
+                int falls = 0, shield = 0; double lost = 0;
+                for (uint s = 1; s <= 6; s++)
+                {
+                    var bt = new Battle(Open(1000, 1000), r, new EngineContext { Rng = new Mulberry32(s + 1360).Next, CommanderOf = u => u.Id == 1 ? new Commander { Id = 1, Name = "Воевода", FactionId = 1 } : null });
+                    var T = Templates.Get("infantry");
+                    var a = bt.Add(T.Make(1, "Дружина", 600, 1), 500, 520, 0); a.P.U.CommanderId = 1;
+                    var b = bt.Add(T.Make(2, "Враг", 600, 2), 500, 480, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                    Man cm = null;
+                    for (int t = 0; t < 4; t++)
+                    {
+                        var log = bt.Turn();
+                        shield += log.Count(l => l.Contains("принял свитский"));
+                        if (cm == null) cm = a.CommanderMan; else if (a.CommanderMan != cm) { falls++; cm = a.CommanderMan; }
+                    }
+                    lost += 600 - a.P.U.Soldiers;
+                }
+                return (falls, lost, shield);
+            }
+            var on = Run(true); var off = Run(false);
+            True(Math.Abs(on.lost / off.lost - 1) < 0.03, $"потери отряда по столу: с правилом {on.lost:0}, без {off.lost:0}");
+            True(on.shield > 0, $"свита ни разу не приняла удар (смен командира без правила {off.cmdFalls})");
+            True(on.cmdFalls < off.cmdFalls || off.cmdFalls == 0 && on.cmdFalls == 0, $"тело командира падало: с правилом {on.cmdFalls}, без {off.cmdFalls}");
         });
 
         yield return ("разворот к бою (Г120): пехота наступает на линию наискось с фронта — за 80 м выходит на ось её центра, доворачивается и бьёт всем фронтом: к касанию курс в пределах 8° от оси врага и в деле не меньше колонн, чем без разворота (где строй врезается углом, курс 15–20° мимо); атака с фланга — без разворота, колонной", () =>
