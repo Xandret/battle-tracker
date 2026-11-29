@@ -19,6 +19,8 @@ namespace BattleCore
         public FigState Fig;         // чья фигурка
         public double Lx, Ly;        // место в фигурке, её оси: x — вдоль фронта вправо, y — вглубь (минус — вперёд)
         public int Row;              // ряд в фигурке (0 — передний)
+        public bool Passing;         // Г136: командир или свитский идёт на своё место сквозь строй — свои перед ним расступаются
+        public bool SpotOn; public double SpotX, SpotY;   // Г136: место вне мест строя (командир за строем или в середине кольца, свита вокруг) — в осях строя, м от центра
         public double ArcWas;        // Г123, дуги: сдвиг места на дуге обхода в прошлом шаге (меняется — боец не «одним телом»)
         public double X, Y, Vx, Vy, Facing;
         public double LastVx, LastVy;   // Г118: скорость тела на прошлом шаге по сдвигу — для предела разгона
@@ -79,9 +81,13 @@ namespace BattleCore
         public static (double x, double y) HomeOf(Mover m, Man man)
         {
             if (!double.IsNaN(man.PostX)) return (man.PostX, man.PostY);   // Г108
+            if (man.SpotOn && !m.Fleeing) { m.P.ToWorld(man.SpotX, man.SpotY, out var qx, out var qy); return (qx, qy); }   // Г136
             World(m, man.Fig, man.Lx + (m.Fleeing || man.Fig.Wrap ? 0 : MoveSim.ArcOffset(m, man.Fig, man.Lx, man.Ly) - man.Fig.ArcX), man.Ly, out var x, out var y);
             return (x, y);
         }
+
+        // Г136: место бойца в строю как оно есть (без дуг обхода и мест вне строя) — по нему выбирают, кому где сидеть
+        public static (double x, double y) SeatOf(Mover m, Man man) { World(m, man.Fig, man.Lx, man.Ly, out var x, out var y); return (x, y); }
 
         static Rules.FormationR Grid(Unit u, Rules r) => Formation.For(u, r);   // Г106: с разомкнутыми рядами — шаг и глубина шире
         // Г87: тел на men человек при k человек в теле; полудлина капсулы тела вдоль колонны (конь — своя, плюс k − 1 рядов)

@@ -79,7 +79,19 @@ namespace BattleCore
         public Man PickCommander(Mover m)
         {
             var c = CmdrOf(m); if (c == null || c.Dead || m.Men.Count == 0) { m.CommanderMan = null; ClearGuard(m); return null; }
-            if (m.CommanderMan != null && m.CommanderMan.Alive && m.Men.Contains(m.CommanderMan)) { RefreshGuard(m); return m.CommanderMan; }
+            if (m.CommanderMan != null && m.CommanderMan.Alive && m.Men.Contains(m.CommanderMan)) { if (R.Command.On) SeatCommander(m); else RefreshGuard(m); return m.CommanderMan; }
+            if (R.Command.On)
+            {
+                // Г136: тело командира — боец, чьё место в строю ближе всех к месту командира по строю (остриё клина, глава колонны,
+                // центр первой шеренги; за строем и в середине кольца — ближайший к той точке)
+                var sp = Formation.CommanderSpot(m.P.U, m.P.Fp, R, m.Cols < m.NominalCols);
+                m.P.ToWorld(sp.x, sp.y, out var sx, out var sy);
+                m.CommanderMan = m.Men.Where(x => x.Alive && x.Fig != null).OrderBy(x => { var q = Soldiers.SeatOf(m, x); return (q.x - sx) * (q.x - sx) + (q.y - sy) * (q.y - sy); }).ThenBy(x => x.Id).FirstOrDefault();
+                foreach (var g in m.Guard) g.Guard = false;
+                m.Guard.Clear();
+                SeatCommander(m);
+                return m.CommanderMan;
+            }
             m.P.ToWorld(0, -m.P.Fp.Depth / 5, out var bx, out var by);
             m.CommanderMan = m.Men.Where(x => x.Alive).OrderBy(x => (x.X - bx) * (x.X - bx) + (x.Y - by) * (x.Y - by)).FirstOrDefault();
             RefreshGuard(m);
@@ -103,6 +115,58 @@ namespace BattleCore
                 m.Guard.Add(x); x.Guard = true;
             }
             foreach (var x in m.Men) x.Guard = pick.Contains(x) || m.Guard.Contains(x);
+        }
+        // Г136: поставить командира и свиту по строю. Командир встаёт в точку Formation.CommanderSpot (место вне мест строя, Man.SpotOn):
+        // на шеренгу впереди первой шеренги — остриё клина, глава колонны, центр линии; за строем; в середине кольца. Свита — ближайшие к
+        // нему по местам бойцы; за строем и в кольце — кольцом вокруг него. Колонны местами из-за него не меняются (обмен мест между
+        // колоннами сдвигал сами колонны, и раскладка колонн по местам начинала гоняться за ним). В схватке состав свиты не трогаем
+        static int SeatKeyOf(Mover m) { var u = m.P.U; return ((m.Cols < m.NominalCols ? 1 : 0) + 2 * m.AboutN) * 31 + (u.Shape ?? "").GetHashCode() * 7 + u.Ranks * 3 + (u.Open ? 1 : 0); }
+        void SeatCommander(Mover m, bool full = true)
+        {
+            var C = R.Command; var cm = m.CommanderMan;
+            if (!C.On || cm == null || !cm.Alive || cm.Fig == null || m.Fleeing) return;
+            if (!double.IsNaN(cm.PostX) || InDuel(m)) return;
+            bool changed = m.SeatKey != SeatKeyOf(m);
+            if (changed) { full = true; m.SeatKey = SeatKeyOf(m); }
+            var sp = Formation.CommanderSpot(m.P.U, m.P.Fp, R, m.Cols < m.NominalCols);
+            cm.SpotOn = true; cm.SpotX = sp.x; cm.SpotY = sp.y;
+            bool whole = m.Guard.Count >= R.Duel.GuardN && m.Guard.All(x => x.Alive);
+            // свита набирается заново из ближайших по местам, когда строй сменился или она оказалась далеко от командира (колонны
+            // доехали до новых мест не сразу); иначе состав держится (Г121)
+            if (full && !m.InMelee && !changed && whole)
+            {
+                var ch = Soldiers.HomeOf(m, cm);
+                changed = m.Guard.Exists(g => { if (g.SpotOn) return false; var q = Soldiers.HomeOf(m, g); return JsMath.Hypot(q.x - ch.x, q.y - ch.y) > C.GuardFarM; });
+            }
+            if (changed && !m.InMelee) ClearGuard(m);
+            if (full || !whole) RefreshGuard(m);
+            for (int k = 0; k < m.Guard.Count; k++)
+            {
+                var g = m.Guard[k];
+                if (!sp.outside) { g.SpotOn = false; continue; }
+                var o = Formation.GuardRing(k, R); g.SpotOn = true; g.SpotX = sp.x + o.x; g.SpotY = sp.y + o.y;
+            }
+            if (full || !whole) foreach (var x in m.Men) if (x.SpotOn && x != cm && !x.Guard) x.SpotOn = false;
+        }
+        // Г136: командир дерётся как боец — удар по нему с долей GuardTakeShare принимает ближайший свитский, иначе с долей ArmorSave
+        // спасает лучший доспех (падает сосед). Возвращает того, кто упадёт; число потерь не меняется (стол, Г88). Случайность — «рисунка»
+        Man Shielded(Mover m, Man x)
+        {
+            var C = R.Command;
+            if (!C.On || x == null || x != m.CommanderMan || !x.Alive) return x;
+            double u = look();
+            Man pick = null; double bd = double.MaxValue;
+            if (u < C.GuardTakeShare)
+            {
+                foreach (var g in m.Guard) { if (!g.Alive) continue; double d = JsMath.Hypot(g.X - x.X, g.Y - x.Y); if (d < bd && d <= C.GuardTakeM) { bd = d; pick = g; } }
+                if (pick != null) { events.Add($"«{m.P.U.Name}»: удар по командиру принял свитский"); return pick; }
+            }
+            if (u < C.GuardTakeShare + (1 - C.GuardTakeShare) * C.ArmorSave)
+            {
+                foreach (var g in m.Men) { if (!g.Alive || g == x || g.Fig == null) continue; double d = JsMath.Hypot(g.X - x.X, g.Y - x.Y); if (d < bd) { bd = d; pick = g; } }
+                if (pick != null) return pick;
+            }
+            return x;
         }
         void ClearGuard(Mover m) { foreach (var g in m.Guard) g.Guard = false; m.Guard.Clear(); }
         // свита стороны для показа и ИИ: устойчивый состав (пересчёт раз в ход и при перераскладке)

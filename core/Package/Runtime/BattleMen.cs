@@ -314,6 +314,7 @@ namespace BattleCore
         // Г87: тело из k человек — выбыл один из них (павший на месте тела), тело падает с последним
         void Fell(Mover m, Man x, double t, double ux, double uy)
         {
+            x = Shielded(m, x);   // Г136
             x.Wound();
             double u = look();
             Deaths.Add(new Death

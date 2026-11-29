@@ -31,6 +31,7 @@ namespace BattleCore
         public bool Deploy;                       // Г120: путь к цели идёт через точку разворота перед её строем (ViaX, ViaY) — там строй доворачивается в линию
         public double NormCap = double.NaN;       // Алекс 11.10.2026: общий темп группы — норма хода не больше этой (м за ход; NaN — своя), конница не убегает от пехоты
         public double ViaX = double.NaN, ViaY = double.NaN;
+        public string Shape;                      // Г136: перестроиться на ходу — line, wedge, crescent, square, circle, open, close (null — как стоит); места занимаются сразу, с приказа
     }
 
     // Фигурка в мире: где и как быстро, м и м/с. Dvx, Dvy, Vmax — куда хочет на этом шаге (после взгляда вперёд);
@@ -138,7 +139,14 @@ namespace BattleCore
         public bool ArcOn, ArcWas; public double ArcS;   // дуги включены (строй во весь фронт) и где отряд на пути, м
         public List<SplitObstacle> SplitObs; public Track SplitTrack; public double SplitLen, SplitHalf; public int SplitAge;
         public bool Splitting; public double SplitC, SplitL, SplitR;   // Г123: строй расступается — где делится (оси строя) и на сколько влево и вправо
+        public int AwayN;                        // Г136: сколько бойцов дальше Command.AwayM от своих мест
+        public bool Reshaping;                   // Г136: перестраивается на ходу (форма, глубина) — в беспорядке, пока бойцы меняются местами
+        public int SeatKey;                      // Г136: по какому строю рассажены командир и свита (колонна/линия, разворот, форма)
+        public int ReshapeFrom;                  // шаг, с которого идёт перестроение
+        public int AboutN;                       // сколько раз развернулся кругом
         public int SeekingN;                     // Г126: сколько бойцов идут на новое место (Reseat) — стоящий отряд при них не «одним телом»
+        public bool CmdAway;                     // Г136: командир далеко от своего места — отряд не «одним телом» (ему надо пройти сквозь строй)
+        public double CmdWaitSec;                // Г136: сколько секунд за ход отряд шёл вполсилы, пока командир вставал на место
         public bool Gallop;                      // Г126: последний разбег натиска — отряд идёт галопом (ставит Step)
         public bool ChargeReady;                 // Г90: натиск готов (ставит бой) — кони с разбега пешему врагу не уступают
         public double UnderFireUntil = double.NegativeInfinity;   // Г86: под стрелами до этого времени (ставит стрельба)
@@ -327,7 +335,7 @@ namespace BattleCore
         {
             foreach (var m in ms)
             {
-                m.Spent = m.Moved = m.WheelSec = m.AboutSec = m.HeldSec = m.RegroupSec = 0; m.Blockers.Clear();
+                m.Spent = m.Moved = m.WheelSec = m.AboutSec = m.HeldSec = m.RegroupSec = m.CmdWaitSec = 0; m.Blockers.Clear();
                 m.MinCols = m.Cols; m.Detoured.Clear();
             }
         }
@@ -539,6 +547,16 @@ namespace BattleCore
                 if (lag > M.RegroupShare * P.Figs.Count) { target *= M.RegroupSpeed; m.RegroupSec += dt; }
                 else m.Reforming = false;
             }
+            // Г136: командир далеко от своего места (строй сузился в колонну, развернулся, перестроился) — отряд не ждёт стоя, а идёт
+            // вполсилы, пока тот не обгонит строй и не встанет во главе
+            var cmd = m.CommanderMan;
+            if (r.Command.On && cmd != null && cmd.Alive && !m.InMelee && double.IsNaN(cmd.PostX) && target > 0)
+            {
+                var ch = Soldiers.HomeOf(m, cmd);
+                m.CmdAway = JsMath.Hypot(ch.x - cmd.X, ch.y - cmd.Y) > r.Command.FarM;
+                if (m.CmdAway) { target *= r.Command.SlowK; m.CmdWaitSec += dt; }
+            }
+            else m.CmdAway = false;
             m.Vs = Math.Max(0, m.Vs + Math.Max(-acc * dt, Math.Min(acc * dt, target - m.Vs)));
             if (m.OnSpot || m.Vs <= 0) { DoneCheck(m); return; }
 
@@ -584,7 +602,7 @@ namespace BattleCore
             int maxRank = 0, maxFile = 0;
             foreach (var f in P.Figs) { maxRank = Math.Max(maxRank, f.Rank); maxFile = Math.Max(maxFile, f.File); }
             foreach (var f in P.Figs) { f.X = -f.X; f.Y = -f.Y; f.Rank = maxRank - f.Rank; f.File = maxFile - f.File; }
-            P.Facing = Norm(P.Facing + 180);
+            P.Facing = Norm(P.Facing + 180); m.AboutN++;
             // и места в линии — тоже: после узости строй развернётся уже лицом в новую сторону
             int nr = m.Nominal.Max(q => q.Rank), nf = m.Nominal.Max(q => q.File);
             m.Nominal = m.Nominal.Select(q => (-q.X, -q.Y, nr - q.Rank, nf - q.File)).ToList();
