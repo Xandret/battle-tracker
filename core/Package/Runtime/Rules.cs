@@ -195,6 +195,7 @@ namespace BattleCore
         public sealed class MoveR
         {
             public double TurnSec = 60, Dt = 0.05;
+            public double NarrowTolShare = 0;   // Г144 (проба): сужение меньше этой доли фронта строй не перестраивает (0 — как было)
             public bool BrakeAll = true;   // Г144: рамка всегда тормозит не слабее своих бойцов (три зерна учебного поля: нарушений 723 → 621 тыс., коней вплотную 805 → 360 тыс.; только перед поворотом — хуже, 1 043 тыс.)
             public double KeepSpeedDeg = 90;   // Г144: новый приказ уводит в сторону не круче — рамка тормозит, а не встаёт разом (0 — как было до 29.11.2026)
             public double FrameBlendK = 0.35;   // Г144: рамка, унесённая с линии пути поворотом вокруг фланга, возвращается на неё плавно — не быстрее этой доли пройденного
@@ -471,7 +472,7 @@ namespace BattleCore
             // Алекс 29.11.2026: свой командир — у каждого отряда; свита отрядного командира — LeaderGuardN, но не больше LeaderGuardShare отряда
             public bool UnitLeader = true; public int LeaderGuardN = 6; public double LeaderGuardShare = 0.03;
             public double MilitiaDisc = 45, BehindGapM = 3, GuardRingM = 1.2;
-            public double FarM = 6, SlowK = 0.4, PassM = 1.5, GuardFarM = 12;   // PassM — командир или свитский дальше от своего места: свои перед ним расступаются
+            public double FarM = 6, FarBackK = 1, SlowK = 0.4, PassM = 1.5, GuardFarM = 12;   // PassM — командир или свитский дальше от своего места: свои перед ним расступаются
             public double GuardTakeShare = 0.6, GuardTakeM = 6, ArmorSave = 0.5;
             // перестроение на ходу: пока дальше AwayM от своих мест больше ReshapeShare бойцов — отряд в беспорядке (как Г111 п.2)
             public double AwayM = 2, ReshapeShare = 0.1;

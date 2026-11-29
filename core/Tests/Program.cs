@@ -470,6 +470,8 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("AVOID") == "1") Rules.Base.Men.HorseAvoid = true;
     if (Environment.GetEnvironmentVariable("OWNAVOID") == "1") Rules.Base.Men.OwnAvoid = true;
     if (Environment.GetEnvironmentVariable("SOFTMELEE") == "1") Rules.Base.Men.SoftOwnPushInMelee = true;
+    if (Environment.GetEnvironmentVariable("NTOL") != null) Rules.Base.Move.NarrowTolShare = double.Parse(Environment.GetEnvironmentVariable("NTOL"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("FARBACK") != null) Rules.Base.Command.FarBackK = double.Parse(Environment.GetEnvironmentVariable("FARBACK"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("FOEFACE") != null) Rules.Base.Men.HorseFoeFaceDeg = double.Parse(Environment.GetEnvironmentVariable("FOEFACE"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("BRAKEALL") == "1") Rules.Base.Move.BrakeAll = true;
     if (Environment.GetEnvironmentVariable("NWALL") != null) Rules.Base.Men.NearWallM = double.Parse(Environment.GetEnvironmentVariable("NWALL"), System.Globalization.CultureInfo.InvariantCulture);

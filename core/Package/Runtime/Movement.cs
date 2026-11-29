@@ -561,7 +561,10 @@ namespace BattleCore
             if (r.Command.On && cmd != null && cmd.Alive && !m.InMelee && double.IsNaN(cmd.PostX) && target > 0)
             {
                 var ch = Soldiers.HomeOf(m, cmd);
-                m.CmdAway = JsMath.Hypot(ch.x - cmd.X, ch.y - cmd.Y) > r.Command.FarM;
+                // с запасом: «далеко» — дальше FarM, «дошёл» — ближе FarBackK × FarM (иначе на марше командир то отставал за порог, то
+                // догонял, и отряд «пилил» скоростью: 4,2 → 2,5 → 4,2 м/с каждые две секунды)
+                double cfar = JsMath.Hypot(ch.x - cmd.X, ch.y - cmd.Y);
+                m.CmdAway = m.CmdAway ? cfar > r.Command.FarM * r.Command.FarBackK : cfar > r.Command.FarM;
                 if (m.CmdAway) { target *= r.Command.SlowK; m.CmdWaitSec += dt; }
             }
             else m.CmdAway = false;
@@ -890,6 +893,9 @@ namespace BattleCore
             // линию): иначе строй дёргается между 6 и 7 колоннами на каждом бугорке берега
             // Г120: к бою — в линию сразу: атакующий у точки разворота или ближе 1,5 DeployM к цели расширяется без выдержки
             bool deploy = M.DeployWide && M.DeployM > 0 && m.Order != null && m.Order.Kind == OrderKind.Attack && want == m.NominalCols && NearTarget(m, ms, M.DeployM * 1.5);
+            // Г144: мелкое сужение (меньше NarrowTolShare фронта) строй не перестраивает — крайние обходят помеху сами: иначе у конницы
+            // число колонн скакало 100 → 95 → 93 → 99 → 91, и при каждом шаге пересаживалась вся тысяча коней
+            if (M.MenBodies && M.NarrowTolShare > 0 && want < m.Cols && want > m.Cols * (1 - M.NarrowTolShare)) want = m.Cols;
             if (!deploy && M.MenBodies && want > m.Cols && want < m.NominalCols && (want - m.Cols < 2 || m.NarrowSince < M.NarrowWidenSec)) want = m.Cols;
             if (!deploy && M.MenBodies && want > m.Cols && m.NarrowSince < M.NarrowWidenSec) want = m.Cols;
             if (want != m.Cols) { SetCols(m, want); m.NarrowSince = 0; }
