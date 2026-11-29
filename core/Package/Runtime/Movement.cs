@@ -91,6 +91,7 @@ namespace BattleCore
         public double DisorderUntil = double.NegativeInfinity;   // Г111 п.2: в беспорядке до этого шага (Steps; свои проходят сквозь строй) — для рисунка и удара
         public bool Disordered => Steps < DisorderUntil;
         public double AmbushFrom = double.NaN;   // Г107: приказ «атаковать» отдан, пока отряд был невидим цели (часы боя) — удар в Fog.AmbushSec — засада
+        public bool CmdNamed;                    // Г136: командир — именной полководец (Commander: имя, поединки, прибавки); false — свой командир отряда
         public Man CommanderMan;                 // Г108: тело полководца — ближайший к знамени (центр, на 1/5 глубины к фронту); пал — ближайший из стражи
         public List<Man> Guard = new List<Man>();   // Г108: стража — ближайшие к полководцу (в поединке держат кольцо)
         public bool Garrisoned;                  // Г104: стоит гарнизоном на стене — не разворачивается на цель (линия в 100 м слетела бы со стены), стреляет по всему впереди

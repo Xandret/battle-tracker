@@ -43,7 +43,8 @@ namespace BattleCore
         [ThreadStatic] static int[] tBlocked;        // номер отряда, которому уступил на этом шаге (0 — никому)
         [ThreadStatic] static bool[] tBlockedEnemy;
         [ThreadStatic] static Dictionary<FigState, List<int>> colOf;
-        [ThreadStatic] static double[] avDx, avDy;   // проба: поправка желаемой скорости коня — разойтись со своими заранее   // Г122: кони по колоннам — для «своего переднего»
+        [ThreadStatic] static double[] avDx, avDy;
+        [ThreadStatic] static double[] tSx, tSy;   // Г144: сдвиг тела мягкими толчками своих за шаг   // проба: поправка желаемой скорости коня — разойтись со своими заранее   // Г122: кони по колоннам — для «своего переднего»
         [ThreadStatic] static bool[] tYield, tSamePush, tPushOther;   // Г123: толкнули только свои по отряду / кто-то чужой
         [ThreadStatic] static double[] tPx, tPy;   // Г118: на этом шаге уступил (взгляд вперёд) — ход меняет без предела тормоза
         [ThreadStatic] static bool[] tFree;    // Г118: тело в свободном ходу (не в лесу, не на пересадке, не сквозь своих) — только там пределы разгона
@@ -554,14 +555,49 @@ namespace BattleCore
             // Проба (Алекс 13.10.2026, «свой ИИ у каждого»): конь заранее расходится со своими — по желаемым скоростям прикидывает,
             // сойдётся ли с соседом ближе суммы тел за HorseAvoidSec, и меняет свою скорость на свою долю (HorseAvoidShare), чтобы разойтись.
             // Только свои и союзники на ходу (во врага в рубке и натиске — касание нужно); идущие рядом той же скоростью — без поправки
-            if (MR.HorseAvoid)
+            // Г144, правило 2 («рефлекс пешехода»): боец вне боя не сближается со своим по отряду быстрее, чем успеет затормозить.
+            // Скорость сближения с соседом (по линии между телами) — не больше √(2·тормоз·зазор) + OwnPassMps; лишнее гасится только по
+            // этой линии, так что боец не встаёт, а обтекает соседа сбоку. Вплотную — протискивается не быстрее OwnPassMps (мягкий толчок
+            // разводит остальное). Жёсткие («одним телом») ни на кого не смотрят, но другие смотрят на них
+            if (MR.OwnBrake || MR.OwnBrakeMelee)
+            {
+                for (int i = 0; i < c; i++)
+                {
+                    // в схватке (OwnBrakeMelee) — задние ряды встают в очередь за передними, а не напирают; на марше (OwnBrake) — проба
+                    if (tRigid[i] || tM[i].Fleeing || tMan[i].Foe != null || (tFlag[i] & (16 | 32)) != 0 || !(tM[i].InMelee ? MR.OwnBrakeMelee : MR.OwnBrake)) continue;
+                    double vx = tDvx[i], vy = tDvy[i], v2 = vx * vx + vy * vy;
+                    if (v2 < 0.01) continue;
+                    double brake = amaxOf0[tMi[i]], xi = tX[i], yi = tY[i];
+                    double reach = tRad[i] + tHalf[i] + maxBody + v2 / (2 * brake) + 0.5;
+                    int cx0 = Math.Max(0, (int)((xi - reach - gx0) / gCell)), cx1 = Math.Min(gW - 1, (int)((xi + reach - gx0) / gCell));
+                    int cy0 = Math.Max(0, (int)((yi - reach - gy0) / gCell)), cy1 = Math.Min(gH - 1, (int)((yi + reach - gy0) / gCell));
+                    for (int pass = 0; pass < 2; pass++)   // два прохода: поправка от одного соседа не должна вести в другого
+                        for (int cy = cy0; cy <= cy1; cy++)
+                            for (int cx = cx0; cx <= cx1; cx++)
+                                for (int j = gHead[cy * gW + cx]; j >= 0; j = gNext[j])
+                                {
+                                    if (j == i || tMi[j] != tMi[i] || (tFlag[j] & (8 | 32)) != 0 || (tFlag[i] & 8) != 0) continue;
+                                    double gap = Dist(i, xi, yi, j, tX[j], tY[j], out double nx, out double ny);   // n — от j к i
+                                    if (gap > reach) continue;
+                                    var mj = tMan[j];
+                                    double closing = -((vx - mj.Vx) * nx + (vy - mj.Vy) * ny);
+                                    double lim = Math.Sqrt(2 * brake * Math.Max(0, gap - MR.OwnGapM)) + MR.OwnPassMps;
+                                    if (closing <= lim) continue;
+                                    // гасится только собственный ход к соседу: догоняющий сзади — его забота, от него не убегают
+                                    double own = -(vx * nx + vy * ny); if (own <= 0) continue;
+                                    double cut = Math.Min(closing - lim, own); vx += nx * cut; vy += ny * cut;
+                                }
+                    tDvx[i] = vx; tDvy[i] = vy;
+                }
+            }
+            if (MR.HorseAvoid || MR.OwnAvoid)
             {
                 double T = MR.HorseAvoidSec;
                 if (avDx == null || avDx.Length < c) { avDx = new double[Math.Max(c, 1024)]; avDy = new double[avDx.Length]; }
                 for (int i = 0; i < c; i++)
                 {
                     avDx[i] = 0; avDy[i] = 0;
-                    if (tRigid[i] || (tFlag[i] & 64) == 0 || tM[i].Fleeing || tMan[i].Foe != null || (tFlag[i] & 16) != 0 || tM[i].InMelee) continue;
+                    if (tRigid[i] || ((tFlag[i] & 64) == 0 && !MR.OwnAvoid) || tM[i].Fleeing || tMan[i].Foe != null || (tFlag[i] & 16) != 0 || tM[i].InMelee) continue;
                     double vix = tDvx[i], viy = tDvy[i];
                     double ri = tRad[i] + 0.5 * tHalf[i], xi = tX[i], yi = tY[i];
                     double reach = (JsMath.Hypot(vix, viy) + MR.HorseAvoidRelMax) * T + ri + maxBody;
@@ -633,7 +669,7 @@ namespace BattleCore
                 // В схватке (отряд касается врага), в касании и в натиске — как было, без пределов: толкотня и удары — не движение (мерило их
                 // не считает), а предел разгона там ломал охват, натиск и отход (Г68, Г90, Г94)
                 // Предел разгона — только в свободном ходу: в лесу (стволы толкают каждый шаг), на пересадке и сквозь своих (толкотня) — как было
-                double amax = tM[i].InMelee || man.Foe != null || (tFlag[i] & 16) != 0 ? double.PositiveInfinity : amaxOf[tMi[i]] * (tFree[i] ? 1 : MR.BodyAccelBusyK); bool stopFree = tYield[i] || tBlocked[i] != 0 || (tFlag[i] & 128) != 0 || man.Pushed;
+                double amax = tM[i].InMelee || man.Foe != null || (tFlag[i] & 16) != 0 ? (MR.MeleeAccelK > 0 && (tFlag[i] & 16) == 0 ? amaxOf[tMi[i]] * MR.MeleeAccelK : double.PositiveInfinity) : amaxOf[tMi[i]] * (tFree[i] ? 1 : MR.BodyAccelBusyK); bool stopFree = tYield[i] || tBlocked[i] != 0 || (tFlag[i] & 128) != 0 || man.Pushed;
                 man.Pushed = false;
                 if (BattleMap.IsHorse(tM[i].P.U) && !tM[i].Fleeing && !tM[i].InMelee && (tFlag[i] & 16) == 0 && man.Foe == null)   // одноколейность — только в свободном ходу: в натиске и схватке как было
                 {
@@ -674,6 +710,8 @@ namespace BattleCore
             }
 
             Prof.Add(14, ref pt);
+            if (tSx == null || tSx.Length < ct) { tSx = new double[Math.Max(ct, 1024)]; tSy = new double[tSx.Length]; }
+            Array.Clear(tSx, 0, ct); Array.Clear(tSy, 0, ct);
             // 5) расталкивание перекрывшихся — два прохода; пары — клетка с собой и с четырьмя соседними впереди (каждая
             // пара — один раз), только занятые клетки; клетка — не меньше двух самых больших тел. (Клетка по пешему телу с
             // кольцами соседей у коней давала столько же проверок пар — 230 млн за ход на 60 тыс.: выигрыш внутри клетки съедали
@@ -705,6 +743,7 @@ namespace BattleCore
                 var man = tMan[i];
                 man.X = tX[i]; man.Y = tY[i];
                 man.LastVx = (man.X - tX0[i]) / dt; man.LastVy = (man.Y - tY0[i]) / dt;   // Г118
+                if (MR.SoftThaw && (tSx[i] != 0 || tSy[i] != 0)) man.Thaw = true;   // Г144: мягко толкнули — на следующем шаге не застывает «одним телом» внахлёст
                 man.LastFlag = tFlag[i]; man.LastBlocked = tBlocked[i];
                 // толкнули: скорость тела — по сдвигу; следующий шаг — без предела разгона (Г118: иначе с разгоном нормы толпа отставших
                 // ехала вполсилы навсегда — каждый шаг толчок съедал полскорости, а набрать её заново тело не успевало)
@@ -940,8 +979,12 @@ namespace BattleCore
                 double aj = mj.Vx * nx + mj.Vy * ny; if (aj > 0) { mj.Vx -= aj * nx; mj.Vy -= aj * ny; }
                 capI = Math.Max(capI, pen * wa); capJ = Math.Max(capJ, pen * (1 - wa));
             }
-            Push(i, nx * pen * wa, ny * pen * wa, rel != Rel.Same ? j : -1, rel == Rel.Enemy, capI);
-            Push(j, -nx * pen * (1 - wa), -ny * pen * (1 - wa), rel != Rel.Same ? i : -1, rel == Rel.Enemy, capJ);
+            // Г144: свои и союзники вне боя толкаются мягко
+            // (только свои по отряду: стоящий союзник уступает идущему целиком, Г111 п.2; глубже SoftDeepM — разводится сразу, чтобы тела не входили друг в друга)
+            double softCap = tMR.SoftOwnPush && rel == Rel.Same && tMan[i].Foe == null && tMan[j].Foe == null && (tMR.SoftOwnPushInMelee || !tM[i].InMelee && !tM[j].InMelee) && !tM[i].Fleeing && !tM[j].Fleeing && ((tFlag[i] | tFlag[j]) & 16) == 0
+                ? tMR.SoftPushMps * dt + Math.Max(0, pen - tMR.SoftDeepM) : double.NaN;
+            Push(i, nx * pen * wa, ny * pen * wa, rel != Rel.Same ? j : -1, rel == Rel.Enemy, capI, softCap);
+            Push(j, -nx * pen * (1 - wa), -ny * pen * (1 - wa), rel != Rel.Same ? i : -1, rel == Rel.Enemy, capJ, softCap);
             if (rel == Rel.Same) { tSamePush[i] = true; tSamePush[j] = true; }
         }
 
@@ -974,10 +1017,22 @@ namespace BattleCore
             tDvx[i] -= ap * nx; tDvy[i] -= ap * ny; tYield[i] = true;   // Г118: уступил — встаёт разом, без предела тормоза
             if (mark && ap < -0.1) { tBlocked[i] = tM[j].P.U.Id; tBlockedEnemy[i] = enemy; }
         }
-        static void Push(int i, double dx, double dy, int other, bool enemy, double cap = double.NaN)
+        static void Push(int i, double dx, double dy, int other, bool enemy, double cap = double.NaN, double soft = double.NaN)
         {
             if (dx == 0 && dy == 0) return;
             if (double.IsNaN(cap)) cap = tCap[i];
+            if (!double.IsNaN(soft))
+            {
+                // Г144: мягкий толчок своих вне боя — весь сдвиг от толчков за шаг не больше soft (перекрытие сходит за несколько шагов, без
+                // прыжка), скорость тела толчок не переписывает и предел разгона не снимает
+                double qx = tSx[i] + dx, qy = tSy[i] + dy, ql = JsMath.Hypot(qx, qy);
+                if (ql > soft) { qx *= soft / ql; qy *= soft / ql; }
+                double sx = qx - tSx[i], sy = qy - tSy[i];
+                var Fs = tM[i].Field;
+                if (Fs != null && !MoveSim.Free(Fs, tX[i] + sx, tY[i] + sy) && MoveSim.Free(Fs, tX[i], tY[i])) return;
+                tSx[i] = qx; tSy[i] = qy; tX[i] += sx; tY[i] += sy;
+                return;
+            }
             double nx = tX[i] + dx, ny = tY[i] + dy;
             double ox = nx - tX0[i], oy = ny - tY0[i], ol = JsMath.Hypot(ox, oy);
             if (ol > cap) { nx = tX0[i] + ox * cap / ol; ny = tY0[i] + oy * cap / ol; }   // давка: перекрытие рассосётся за несколько шагов

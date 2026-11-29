@@ -312,6 +312,12 @@ namespace BattleCore
             public double BodyAxisTurnDegPerSec = 0;   // 14.10.2026: капсула тела (Man.BodyFacing) доворачивается к нужной оси не быстрее (0 — разом). Проба 90 °/с: учебное поле, 4 зерна — грубых «вбок» −19 %, но нарушений +7,6 % — выключено
             // Проба (Алекс 13.10.2026): конь заранее расходится со своими по скоростям (взаимное избегание) — на HorseAvoidSec вперёд, своя доля
             // HorseAvoidShare, зазор HorseAvoidGapM; поправка не больше HorseAvoidMaxK своего хода (не меньше 1 м/с). Выключено до замера
+            // Г144, второй заход (проба за переключателями): свои вне боя толкаются мягко — сдвиг от толчков не больше SoftPushMps за секунду,
+            // скорость тела толчок не переписывает; OwnAvoid — заранее расходятся и пешие (как HorseAvoid у коней)
+            public bool SoftOwnPush = true, SoftOwnPushInMelee = false, OwnAvoid = false; public double SoftPushMps = 0.5, SoftDeepM = 99;
+            // правило сближения со своими (Г144): зазор OwnGapM, протискивание вплотную не быстрее OwnPassMps
+            public double MeleeAccelK = 0;   // Г144, третий заход (проба): предел разгона бойца в схватке — столько норм (0 — без предела, как было)
+            public bool OwnBrake = false, OwnBrakeMelee = false; public double OwnGapM = 0.1, OwnPassMps = 0.5; public bool SoftThaw = true;
             public bool HorseAvoid = false; public double HorseAvoidSec = 0.6, HorseAvoidShare = 0.5, HorseAvoidGapM = 0.2, HorseAvoidMaxK = 0.5, HorseAvoidRelMax = 6, HorseAvoidSideK = 0.3, HorseAvoidMaxMps = 2;     // Г122: зазор, с которым конь держится за своим передним (подравнивает ход загодя, не толкается)
             public double BodyMaxK = 1.05;    // Г118: и никогда не быстрее своей наибольшей (норма отряда после разгона, в натиске × Cavalry.ChargeMult) × BodyMaxK (мерило даёт 1,1)
             public double AccelK = 1.0;       // Г118: разгон и тормоз бойца — ровно как у его отряда (FigureAccelK 1 × 1; было 1,5 × 2 — втрое резвее нормы) (иначе всадник пролетает мимо остановившейся фигурки)
@@ -378,7 +384,7 @@ namespace BattleCore
             // (UnderFireSec после последней стрелы по отряду), не бегущий — его бойцы, что у своих мест (ближе RigidSnapM), не в
             // схватке и не в охвате, идут одним телом с якорем: замораживаются там, где стоят (сдвиг от якоря), ни на кого не
             // смотрят и не толкаются между собой; для обычных бойцов рядом они — неподвижные тела. Иначе — поштучно
-            public double FarEnemyM = 60, FarFriendM = 20, RigidSnapM = 1.0, UnderFireSec = 2;
+            public double FarEnemyM = 60, FarFriendM = 20, RigidSnapM = 0.3, UnderFireSec = 2;   // Г144: RigidSnapM 1,0 → 0,3 — боец застывал «одним телом» в метре от своего места, почти на месте соседа, и шёл так весь марш
             public double RigidSnapMps = 0.3, RigidTurnDegPerSec = 1;   // Г118: одним телом — только идя со скоростью якоря (разница не больше) и пока колонна не поворачивает быстрее
             public double PushMaxMps = 6;
             // Г90 (Б3): натиск телами. Конь с разбега (натиск готов —
@@ -455,8 +461,10 @@ namespace BattleCore
         public sealed class CommandR
         {
             public bool On = true;
+            // Алекс 29.11.2026: свой командир — у каждого отряда; свита отрядного командира — LeaderGuardN, но не больше LeaderGuardShare отряда
+            public bool UnitLeader = true; public int LeaderGuardN = 6; public double LeaderGuardShare = 0.03;
             public double MilitiaDisc = 45, BehindGapM = 3, GuardRingM = 1.2;
-            public double FarM = 4, SlowK = 0.4, PassM = 1.5, GuardFarM = 12;   // PassM — командир или свитский дальше от своего места: свои перед ним расступаются
+            public double FarM = 6, SlowK = 0.4, PassM = 1.5, GuardFarM = 12;   // PassM — командир или свитский дальше от своего места: свои перед ним расступаются
             public double GuardTakeShare = 0.6, GuardTakeM = 6, ArmorSave = 0.5;
             // перестроение на ходу: пока дальше AwayM от своих мест больше ReshapeShare бойцов — отряд в беспорядке (как Г111 п.2)
             public double AwayM = 2, ReshapeShare = 0.1;

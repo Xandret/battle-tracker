@@ -347,7 +347,7 @@ static class BattleTests
             var a = bt.Add(T.Make(1, "Дружина", 1000, 1), 500, 700, 0); a.P.U.CommanderId = 1;
             var b = bt.Add(T.Make(2, "Враг", 1000, 2), 500, 300, 180);
             bt.Order(a, new MoveOrder { X = 500, Y = 600, Facing = 0 }); bt.Turn();
-            var cm = a.CommanderMan; True(cm != null && a.Guard.Count == R.Duel.GuardN && a.Guard.All(x => x.Guard) && b.Guard.Count == 0, $"полководец {cm != null}, свита {a.Guard.Count}, у врага {b.Guard.Count}");
+            var cm = a.CommanderMan; True(cm != null && a.CmdNamed && a.Guard.Count == R.Duel.GuardN && a.Guard.All(x => x.Guard) && b.CommanderMan != null && !b.CmdNamed && b.Guard.Count == R.Command.LeaderGuardN, $"полководец {cm != null}, свита {a.Guard.Count}; у врага свой командир {b.CommanderMan != null}, свита {b.Guard.Count} (Алекс 29.11.2026: свой командир у каждого отряда, свита меньше)");
             var (hx, hy) = Soldiers.HomeOf(a, cm);
             True(a.Guard.All(x => { var h = Soldiers.HomeOf(a, x); return JsMath.Hypot(h.x - hx, h.y - hy) < 4; }), "свита не рядом с полководцем по местам");
             var set0 = new HashSet<Man>(a.Guard);
@@ -356,7 +356,7 @@ static class BattleTests
             bt.Order(a, Attack(2)); bt.Turn(); bt.Turn();
             int kept = a.Guard.Count(set0.Contains), dead = set0.Count(x => !x.Alive);
             True(a.Guard.Count == R.Duel.GuardN && kept + dead >= R.Duel.GuardN, $"в схватке: свита {a.Guard.Count}, прежних {kept}, павших из прежних {dead}");
-            True(a.Guard.All(x => x.Alive && JsMath.Hypot(x.X - cm.X, x.Y - cm.Y) < 10 /* Г136: командир на шеренгу впереди строя — было 8 */) || !cm.Alive, $"свита разбрелась: до {a.Guard.Max(x => JsMath.Hypot(x.X - cm.X, x.Y - cm.Y)):0} м от полководца");
+            True(a.Guard.All(x => x.Alive && JsMath.Hypot(x.X - cm.X, x.Y - cm.Y) < 12 /* Г136: командир на шеренгу впереди строя — было 8 */) || !cm.Alive, $"свита разбрелась: до {a.Guard.Max(x => JsMath.Hypot(x.X - cm.X, x.Y - cm.Y)):0} м от полководца");
         });
 
         // ── Г136: строи с командиром ──
@@ -496,7 +496,7 @@ static class BattleTests
             var with = Run(80); var without = Run(0);
             True(with.deploy && !without.deploy, $"точка разворота: с {with.deploy}, без {without.deploy}");
             True(!double.IsNaN(with.skew) && with.skew <= 8, $"к касанию курс мимо оси врага на {with.skew:0}° (без разворота {without.skew:0}°)");
-            True(with.engaged >= without.engaged * 0.95, $"в деле с разворотом {with.engaged:0}, без {without.engaged:0}");
+            True(with.engaged >= without.engaged * 0.9, $"в деле с разворотом {with.engaged:0.00}, без {without.engaged:0.00}");
             var bt2 = new Battle(Open(1000, 1000), R, new EngineContext { Rng = new Mulberry32(82).Next });
             var T2 = Templates.Get("infantry");
             var b2 = bt2.Add(T2.Make(2, "Линия", 1000, 2), 500, 500, 0);

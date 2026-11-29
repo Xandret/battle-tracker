@@ -390,6 +390,15 @@ static class Polygon
             var bt = sc.Battle; sc.Before = turn => bt.AiOrders();
             list.Add(sc);
         }
+        {
+            // Г136, графика 29.11.2026 (0.3.19): конница, перестраиваясь в клин на ходу, съезжалась на места боком и за два хода не заканчивала
+            var sc = new Scene { Name = "Г136: клин на ходу", Turns = 3, Geo = MoveTests.Open(1000, 1000), Note = "Приказ «идти клином»: конница и пехота перестраиваются на ходу — кони доезжают до мест, поворачивая по ходу, а не боком." };
+            sc.Battle = new Battle(sc.Geo, R0, new EngineContext { Rng = new Mulberry32(2029).Next });
+            var k = sc.Fighter("knights", 1, "Конница", 700, 900, 0, men: 500); var f = sc.Fighter("infantry", 2, "Пехота", 300, 900, 0);
+            sc.Order(k, new MoveOrder { X = 700, Y = 300, Facing = 0, Shape = "wedge" });
+            sc.Order(f, new MoveOrder { X = 300, Y = 650, Facing = 0, Shape = "wedge" });
+            list.Add(sc);
+        }
         return list;
     }
     // зонд: конница на конницу — по секундам: центры, кони врагов внутри друг друга, сколько атакующих за тылом цели

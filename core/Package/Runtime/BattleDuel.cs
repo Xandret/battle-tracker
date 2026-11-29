@@ -78,7 +78,12 @@ namespace BattleCore
         // Пал — место занимает ближайший живой (в Relayout). Стража — GuardN ближайших к нему
         public Man PickCommander(Mover m)
         {
-            var c = CmdrOf(m); if (c == null || c.Dead || m.Men.Count == 0) { m.CommanderMan = null; ClearGuard(m); return null; }
+            var c = CmdrOf(m);
+            // Г136 (Алекс 29.11.2026: «свой полководец должен быть у каждого отряда»): нет именного полководца (или он убит) — отряд ведёт
+            // свой командир: тело на месте по строю и малая свита; имени, поединков и прибавок у него нет (Mover.CmdNamed = false)
+            m.CmdNamed = c != null && !c.Dead;
+            if (m.Men.Count == 0 || !m.CmdNamed && !(R.Command.On && R.Command.UnitLeader)) { m.CommanderMan = null; ClearGuard(m); return null; }
+            if (m.CommanderMan != null && !m.CommanderMan.Alive) events.Add($"«{m.P.U.Name}»: командир пал — отряд ведёт другой");
             if (m.CommanderMan != null && m.CommanderMan.Alive && m.Men.Contains(m.CommanderMan)) { if (R.Command.On) SeatCommander(m); else RefreshGuard(m); return m.CommanderMan; }
             if (R.Command.On)
             {
@@ -104,7 +109,7 @@ namespace BattleCore
         {
             var cm = m.CommanderMan;
             if (cm == null || !cm.Alive) { ClearGuard(m); return; }
-            int n = R.Duel.GuardN;
+            int n = GuardSize(m);
             m.Guard.RemoveAll(x => !x.Alive || x == cm || !m.Men.Contains(x));
             if (m.Guard.Count >= n) return;
             var (hx, hy) = Soldiers.HomeOf(m, cm);
@@ -130,7 +135,7 @@ namespace BattleCore
             if (changed) { full = true; m.SeatKey = SeatKeyOf(m); }
             var sp = Formation.CommanderSpot(m.P.U, m.P.Fp, R, m.Cols < m.NominalCols);
             cm.SpotOn = true; cm.SpotX = sp.x; cm.SpotY = sp.y;
-            bool whole = m.Guard.Count >= R.Duel.GuardN && m.Guard.All(x => x.Alive);
+            bool whole = m.Guard.Count >= GuardSize(m) && m.Guard.All(x => x.Alive);
             // свита набирается заново из ближайших по местам, когда строй сменился или она оказалась далеко от командира (колонны
             // доехали до новых мест не сразу); иначе состав держится (Г121)
             if (full && !m.InMelee && !changed && whole)
@@ -168,6 +173,8 @@ namespace BattleCore
             }
             return x;
         }
+        // свита: у именного полководца — Duel.GuardN, у отрядного командира — Command.LeaderGuardN, но не больше LeaderGuardShare отряда
+        public int GuardSize(Mover m) => m.CmdNamed ? R.Duel.GuardN : Math.Max(0, Math.Min(R.Command.LeaderGuardN, (int)(R.Command.LeaderGuardShare * m.Men.Count(x => x.Alive))));
         void ClearGuard(Mover m) { foreach (var g in m.Guard) g.Guard = false; m.Guard.Clear(); }
         // свита стороны для показа и ИИ: устойчивый состав (пересчёт раз в ход и при перераскладке)
         public IReadOnlyList<Man> GuardOf(Mover m) => m.Guard;
