@@ -20,6 +20,7 @@ namespace Journal.Play
 
         static readonly Color32 Gold = new Color32(230, 186, 92, 255), GoldDim = new Color32(230, 186, 92, 110);
         static readonly Color32 White = new Color32(245, 240, 228, 200), Ok = new Color32(120, 205, 110, 255), Bad = new Color32(220, 80, 60, 255);
+        static readonly Color32 Ink = new Color32(20, 16, 10, 220);
         static readonly Color32 Range = new Color32(240, 220, 160, 120), Ghost = new Color32(230, 186, 92, 70);
 
         void Start()
@@ -138,6 +139,7 @@ namespace Journal.Play
                             double x1 = s.P.X + rx * pts[2 * j] + bx * pts[2 * j + 1], y1 = s.P.Y + ry * pts[2 * j] + by * pts[2 * j + 1];
                             Line(x0, y0, x1, y1, White, 2, true);
                         }
+                        CmdSpot(s, s.P.X, s.P.Y, s.P.Facing, sh);
                     }
             }
             // туман (Г107): чужой отряд, которого сейчас не видно, — пунктирный круг там, где его видели в последний раз
@@ -176,6 +178,7 @@ namespace Journal.Play
             if (route.Count > 1 || Math.Abs(MoveSim.AngleDiff(p.EndFacing, m.P.Facing)) > 1)
             {
                 Footprint(p.EndX, p.EndY, p.EndFacing, m.P.Fp.Front, m.P.Fp.Depth, full ? Ghost : col, 1, fill: full);
+                if (full) CmdSpot(m, p.EndX, p.EndY, p.EndFacing, null);
                 Arrow(p.EndX, p.EndY, p.EndFacing, m.P.Fp.Depth / 2 + 6, pathCol, px);
             }
         }
@@ -196,10 +199,33 @@ namespace Journal.Play
             if (k < 1) Line(ex, ey, o.X, o.Y, Gold, 1.5f, dashed: true);
             double face = k < 1 ? MoveSim.HeadingOf(dx, dy) : o.Facing;
             Footprint(ex, ey, face, m.P.Fp.Front, m.P.Fp.Depth, Ghost, 1, fill: true);
+            CmdSpot(m, ex, ey, face, null);
             Arrow(ex, ey, face, m.P.Fp.Depth / 2 + 6, Gold, 1.5f);
         }
 
         // ── примитивы: мир Unity — (x, −y); толщина — в пикселях экрана ──
+        // Г136: место командира в строю — где он встанет при строе shape (null — как стоит): золотой ромб с остриём по курсу; если он
+        // вне строя (за строем, в середине каре и круга) — вокруг кольцо свиты. Точку и кольцо считает ядро (Formation.CommanderSpot, GuardRing)
+        void CmdSpot(Mover m, double cx, double cy, double headDeg, string shape)
+        {
+            var cmd = pc.CommanderOf(m); if (cmd == null || cmd.Dead) return;
+            var R = pc.Battle.R; var u = m.P.U; bool same = shape == null || shape == "open" || shape == "close";
+            if (!same) { u = u.Clone(); u.Shape = shape == "line" ? "" : shape; }
+            var fp = same ? m.P.Fp : Formation.Of(u, R);
+            var sp = Formation.CommanderSpot(u, fp, R, same && m.Cols < m.NominalCols);
+            double h = headDeg * Math.PI / 180, rx = Math.Cos(h), ry = Math.Sin(h), bx = -Math.Sin(h), by = Math.Cos(h);   // вправо и назад
+            double px = cx + rx * sp.x + bx * sp.y, py = cy + ry * sp.x + by * sp.y;
+            double a = Math.Max(1.6, 9.0 / ppm), b = a * 0.62;   // ромб: вперёд a, в стороны b, м; издали — не мельче 9 точек экрана
+            var f = new Vector2((float)(px - bx * a), (float)(py - by * a)); var k = new Vector2((float)(px + bx * a * 0.7), (float)(py + by * a * 0.7));
+            var l = new Vector2((float)(px - rx * b), (float)(py - ry * b)); var r2 = new Vector2((float)(px + rx * b), (float)(py + ry * b));
+            Quad(f, r2, k, l, Gold);
+            Line(f.x, f.y, r2.x, r2.y, Ink, 1); Line(r2.x, r2.y, k.x, k.y, Ink, 1); Line(k.x, k.y, l.x, l.y, Ink, 1); Line(l.x, l.y, f.x, f.y, Ink, 1);
+            if (!sp.outside) return;
+            int n = Math.Min(R.Duel.GuardN, 12); double rad = 0;
+            for (int i = 0; i < n; i++) { var o = Formation.GuardRing(i, R); rad = Math.Max(rad, Math.Sqrt(o.x * o.x + o.y * o.y)); }
+            if (rad > 0) Circle(px, py, rad + 0.6, GoldDim, 1.5f, true);
+        }
+
         void Quad(Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color32 col)
         {
             int i0 = V.Count;
