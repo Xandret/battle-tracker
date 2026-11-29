@@ -13,7 +13,12 @@ var rec = V.Rec; float end = (rec.Frames.Count - 1) * (float)rec.Dt, step = 1f /
 Journal.Viewer.MotionProbe.Reset();
 var pc = UnityEngine.Object.FindAnyObjectByType<Journal.Play.PlayController>();
 var norms = new System.Collections.Generic.List<(float, float)>();
-foreach (var m in pc.Battle.Movers) norms.Add(((float)BattleCore.MoveSim.TopSpeed(m.P.U, pc.Battle.R), (float)BattleCore.MoveSim.AccelSec(m.P.U, pc.Battle.R)));
+// Г126: предел скорости — MoveSim.BodyTop (аллюры Rules.Gait), у конницы — галоп (разбег натиска бывает в любом ходу); разгон — MoveSim.FigAccel
+foreach (var m in pc.Battle.Movers)
+{
+    var R = pc.Battle.R; double v = BattleCore.MoveSim.BodyTop(m, R); if (BattleCore.BattleMap.IsHorse(m.P.U)) v = System.Math.Max(v, R.Gait.HorseGallop);
+    norms.Add(((float)v, (float)(v / System.Math.Max(0.1, BattleCore.MoveSim.FigAccel(m, R)))));
+}
 Journal.Viewer.MotionProbe.FromRules(pc.Battle.R);   // пределы — мерила ядра (Rules.Smooth)
 Journal.Viewer.MotionProbe.Norm = ui => ui < norms.Count ? norms[ui] : (6f, 1f);
 Journal.Viewer.MotionProbe.UnitName = ui => ui < rec.Units.Count ? rec.Units[ui].Name : "#" + ui;
