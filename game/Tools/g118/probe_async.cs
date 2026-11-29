@@ -17,7 +17,8 @@ var norms = new System.Collections.Generic.List<(float, float)>();
 foreach (var m in pc.Battle.Movers)
 {
     var R = pc.Battle.R; double v = BattleCore.MoveSim.BodyTop(m, R); if (BattleCore.BattleMap.IsHorse(m.P.U)) v = System.Math.Max(v, R.Gait.HorseGallop);
-    norms.Add(((float)v, (float)(v / System.Math.Max(0.1, BattleCore.MoveSim.FigAccel(m, R)))));
+    double acc = BattleCore.MoveSim.FigAccel(m, R); if (BattleCore.BattleMap.IsHorse(m.P.U)) acc = System.Math.Max(acc, R.Move.FigureAccelK * R.Gait.HorseGallop / R.Gait.GallopAccelSec);   // разбег натиска: разгон отряда выше походного
+    norms.Add(((float)v, (float)(v / System.Math.Max(0.1, acc))));
 }
 Journal.Viewer.MotionProbe.FromRules(pc.Battle.R);   // пределы — мерила ядра (Rules.Smooth)
 Journal.Viewer.MotionProbe.Norm = ui => ui < norms.Count ? norms[ui] : (6f, 1f);
