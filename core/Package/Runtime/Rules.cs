@@ -195,6 +195,7 @@ namespace BattleCore
         public sealed class MoveR
         {
             public double TurnSec = 60, Dt = 0.05;
+            public double KeepSpeedDeg = 0;   // Г144 (проба): новый приказ уводит в сторону не круче — рамка тормозит, а не встаёт разом (0 — как было)
             public double FrameBlendK = 0.35;   // Г144: рамка, унесённая с линии пути поворотом вокруг фланга, возвращается на неё плавно — не быстрее этой доли пройденного
             // Г53: разгон и торможение, с — от места до полной скорости и обратно
             public double AccelInfantry = 1, AccelArcher = 1, AccelPike = 1.5, AccelCavalry = 3, AccelHorseArcher = 2;
@@ -316,7 +317,9 @@ namespace BattleCore
             // скорость тела толчок не переписывает; OwnAvoid — заранее расходятся и пешие (как HorseAvoid у коней)
             public bool SoftOwnPush = true, SoftOwnPushInMelee = false, OwnAvoid = false; public double SoftPushMps = 0.5, SoftDeepM = 99;
             // правило сближения со своими (Г144): зазор OwnGapM, протискивание вплотную не быстрее OwnPassMps
-            public double MeleeAccelK = 0;   // Г144, третий заход (проба): предел разгона бойца в схватке — столько норм (0 — без предела, как было)
+            public double MeleeAccelK = 2;   // Г144, третий заход: предел разгона бойца в схватке — столько норм разгона (0 — без предела, как было до 29.11.2026); натиск (вламывающийся конь) — без предела
+            public double FightLeadM = -1;   // Г144 (проба): якорь колонны, упёршейся во врага, впереди бойцов не дальше этого (−1 — как на марше, AnchorLeadM)
+            public double PressWaitSec = 0, PressMinM = 0.01;   // Г144 (проба): упёрся — постой: столько секунд не давит туда, откуда оттолкнули (0 — выключено)
             public bool OwnBrake = false, OwnBrakeMelee = false; public double OwnGapM = 0.1, OwnPassMps = 0.5; public bool SoftThaw = true;
             public bool HorseAvoid = false; public double HorseAvoidSec = 0.6, HorseAvoidShare = 0.5, HorseAvoidGapM = 0.2, HorseAvoidMaxK = 0.5, HorseAvoidRelMax = 6, HorseAvoidSideK = 0.3, HorseAvoidMaxMps = 2;     // Г122: зазор, с которым конь держится за своим передним (подравнивает ход загодя, не толкается)
             public double BodyMaxK = 1.05;    // Г118: и никогда не быстрее своей наибольшей (норма отряда после разгона, в натиске × Cavalry.ChargeMult) × BodyMaxK (мерило даёт 1,1)

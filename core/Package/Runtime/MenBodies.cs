@@ -151,6 +151,9 @@ namespace BattleCore
                         // колонна на пути в охват или из него (сквозь свой строй) — манёвр, а не стена: якорь отрывается дальше,
                         // иначе колонна ползёт со скоростью, с какой бойцы догоняют якорь
                         double lead = Through(s) ? WrapLeadM : M.AnchorLeadM;
+                        // Г144: колонна упёрлась во врага — якорь не уходит вперёд от бойцов: иначе места задних рядов въезжали в передних,
+                        // прижатых к врагу, и вся колонна толкалась на месте
+                        if (r.Men.FightLeadM >= 0 && !Through(s) && (s.Fighting || s.BlockedByEnemy)) lead = Math.Min(lead, r.Men.FightLeadM);
                         double ex = nx - bx, ey = ny - by, el = JsMath.Hypot(ex, ey);
                         if (el > lead) { nx = bx + ex * lead / el; ny = by + ey * lead / el; held = true; }
                     }
@@ -663,6 +666,13 @@ namespace BattleCore
                 }
                 double vmax = tVmax[i] * ((tFlag[i] & 2) != 0 ? M.PassThroughSpeed : 1), dvx = tDvx[i], dvy = tDvy[i], dv = JsMath.Hypot(dvx, dvy);
                 if (dv > vmax) { dvx *= vmax / dv; dvy *= vmax / dv; }
+                // Г144, правило «упёрся — постой»: кого оттолкнули против его хода, тот PressWaitSec не давит в ту сторону (иначе каждый
+                // шаг шагал в соседа и получал толчок обратно — тело дрожало на месте); вдоль преграды идти можно
+                if (MR.PressWaitSec > 0 && tM[i].Steps < man.BlkUntil && (tFlag[i] & 16) == 0)
+                {
+                    double pa = dvx * man.BlkNx + dvy * man.BlkNy;
+                    if (pa < 0) { dvx -= pa * man.BlkNx; dvy -= pa * man.BlkNy; }
+                }
                 // Г118: разгон — всегда не резвее нормы; тормоз — тоже, кроме как при уступании (взгляд вперёд, очередь, враг, пики), ожидании
                 // и после толчка: тогда встаёт разом, иначе предел тормоза каждый шаг вдавливал тело в стоящего (0,35 м/с в стену своих и
                 // врага). Разгоняться разом после толчка нельзя — тело снова влетало в соседа (налезание 0,6 м стена о стену)
@@ -745,6 +755,11 @@ namespace BattleCore
                 man.LastVx = (man.X - tX0[i]) / dt; man.LastVy = (man.Y - tY0[i]) / dt;   // Г118
                 if (MR.SoftThaw && (tSx[i] != 0 || tSy[i] != 0)) man.Thaw = true;   // Г144: мягко толкнули — на следующем шаге не застывает «одним телом» внахлёст
                 man.LastFlag = tFlag[i]; man.LastBlocked = tBlocked[i];
+                if (MR.PressWaitSec > 0 && (tFlag[i] & 4) != 0 && (tFlag[i] & 16) == 0)
+                {
+                    double bl = JsMath.Hypot(tPx[i], tPy[i]);
+                    if (bl > MR.PressMinM && tPx[i] * tDvx[i] + tPy[i] * tDvy[i] < 0) { man.BlkNx = tPx[i] / bl; man.BlkNy = tPy[i] / bl; man.BlkUntil = tM[i].Steps + MR.PressWaitSec / dt; }
+                }
                 // толкнули: скорость тела — по сдвигу; следующий шаг — без предела разгона (Г118: иначе с разгоном нормы толпа отставших
                 // ехала вполсилы навсегда — каждый шаг толчок съедал полскорости, а набрать её заново тело не успевало)
                 if ((tFlag[i] & 4) != 0)

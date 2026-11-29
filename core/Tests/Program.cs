@@ -470,6 +470,9 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("AVOID") == "1") Rules.Base.Men.HorseAvoid = true;
     if (Environment.GetEnvironmentVariable("OWNAVOID") == "1") Rules.Base.Men.OwnAvoid = true;
     if (Environment.GetEnvironmentVariable("SOFTMELEE") == "1") Rules.Base.Men.SoftOwnPushInMelee = true;
+    if (Environment.GetEnvironmentVariable("KEEPDEG") != null) Rules.Base.Move.KeepSpeedDeg = double.Parse(Environment.GetEnvironmentVariable("KEEPDEG"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("FLEAD") != null) Rules.Base.Men.FightLeadM = double.Parse(Environment.GetEnvironmentVariable("FLEAD"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("PRESS") != null) Rules.Base.Men.PressWaitSec = double.Parse(Environment.GetEnvironmentVariable("PRESS"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("OBMELEE") == "1") Rules.Base.Men.OwnBrakeMelee = true;
     if (Environment.GetEnvironmentVariable("MELACC") != null) Rules.Base.Men.MeleeAccelK = double.Parse(Environment.GetEnvironmentVariable("MELACC"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("RSNAP") != null) Rules.Base.Men.RigidSnapM = double.Parse(Environment.GetEnvironmentVariable("RSNAP"), System.Globalization.CultureInfo.InvariantCulture);
