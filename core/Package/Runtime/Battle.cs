@@ -1316,6 +1316,7 @@ namespace BattleCore
         double WrapReach(Mover m) => m.P.Fp.Front;
         void Envelop()
         {
+            if (R.Men.WrapOff) return;   // проба Г144: без охвата — сколько дрожи в рубке даёт он
             var was = new HashSet<FigState>(Movers.SelectMany(m => m.Figs).Where(s => s.Wrap));
             // колонны каждого отряда в схватке: обернувшиеся, что уже бьются, держат место у врага (kept),
             // свободные (не бьются) — к ближайшему из врагов (free)
@@ -1340,7 +1341,29 @@ namespace BattleCore
                 var engaged = colFoe.TryGetValue(x, out var cf) ? cf : new Dictionary<int, (Mover foe, double d)>();
                 // огибают только того, кто перед фронтом: атакованный во фланг или в тыл сам не поворачивается (Г63)
                 var ahead = foes.Where(q => Alive(q) && Math.Abs(MoveSim.AngleDiff(x.P.Facing, MoveSim.HeadingOf(q.P.X - x.P.X, q.P.Y - x.P.Y))) <= R.Sectors.FrontMax).ToList();
-                foreach (var g in Enumerable.Range(0, x.P.Figs.Count).GroupBy(k => x.P.Figs[k].File))
+                // Г144: в охват идут только колонны с края строя — сплошной ряд не бьющихся колонн от фланга до первой, что бьётся в линии.
+                // Свободные колонны в середине строя стоят на местах: раньше они шли к флангу вдоль фронта сквозь свои ряды, их
+                // расталкивали соседи (97 % «коней вбок» в рубке)
+                HashSet<int> edge = null;
+                if (R.Men.WrapEdgeOnly)
+                {
+                    var files = Enumerable.Range(0, x.P.Figs.Count).GroupBy(k => x.P.Figs[k].File).OrderBy(q => q.Key).ToList();
+                    bool InLine(IGrouping<int, int> q) => engaged.ContainsKey(q.Key) && !q.Any(k => x.Figs[k].Wrap);
+                    edge = new HashSet<int>();
+                    foreach (var q in files) { if (InLine(q)) break; edge.Add(q.Key); }
+                    for (int qi = files.Count - 1; qi >= 0; qi--) { if (InLine(files[qi])) break; edge.Add(files[qi].Key); }
+                    if (edge.Count == files.Count) edge.Clear();   // в линии никто не бьётся — некого и охватывать с края
+                }
+                // Г144 (проба): в охват — волнами: в пути к месту у врага разом не больше WrapWaveCols колонн отряда, остальные ждут на
+                // местах, пока те не встанут; первыми идут крайние. Раньше все свисающие колонны шли к одному углу сразу и толкались
+                int wave = R.Men.WrapWaveCols, inTransit = 0;
+                // WrapEverySec > 0 — «поездом»: новые колонны уходят по wave штук раз в WrapEverySec, прежних не дожидаясь (ждать, пока
+                // встанут, — слишком медленно: бой терял сверку со столом, потери 92 при 206)
+                bool train = wave > 0 && R.Men.WrapEverySec > 0; int admitted = 0;
+                if (train) inTransit = curT - x.WrapAdmitT < R.Men.WrapEverySec - 1e-9 ? wave : 0;
+                else if (wave > 0) inTransit = x.Figs.Count(s => was.Contains(s) && !s.Fighting && JsMath.Hypot(s.WX - (MenMode ? s.AX : s.X), s.WY - (MenMode ? s.AY : s.Y)) > 3);
+                double midFile = x.P.Figs.Count == 0 ? 0 : (x.P.Figs.Min(q => q.File) + x.P.Figs.Max(q => q.File)) / 2.0;
+                foreach (var g in Enumerable.Range(0, x.P.Figs.Count).GroupBy(k => x.P.Figs[k].File).OrderByDescending(q => wave > 0 ? Math.Abs(q.Key - midFile) : 0))
                 {
                     var col = g.ToList();
                     var head = x.Figs[col[0]];
@@ -1356,10 +1379,16 @@ namespace BattleCore
                         continue;
                     }
                     foreach (int k in col) x.Figs[k].Wrap = false;
-                    if (ahead.Count == 0) { foreach (int k in col) x.Figs[k].WFoe = null; continue; }
+                    if (ahead.Count == 0 || edge != null && !edge.Contains(g.Key)) { foreach (int k in col) x.Figs[k].WFoe = null; continue; }
+                    if (wave > 0 && !was.Contains(head))
+                    {
+                        if (inTransit >= wave) { foreach (int k in col) x.Figs[k].WFoe = null; continue; }   // ждёт своей очереди
+                        inTransit += train ? 1 : col.Count; admitted++;
+                    }
                     var y = ahead.OrderBy(q => JsMath.Hypot(q.P.X - head.X, q.P.Y - head.Y)).First();
                     Plan(x, y).free.Add(col);
                 }
+                if (train && admitted > 0) x.WrapAdmitT = curT;
             }
             foreach (var kv in plan) WrapAround(kv.Key.x, kv.Key.y, kv.Value.kept, kv.Value.free);
             if (MenMode) WrapToFoes();

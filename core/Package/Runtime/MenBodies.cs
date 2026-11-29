@@ -775,7 +775,7 @@ namespace BattleCore
                 man.X = tX[i]; man.Y = tY[i];
                 man.LastVx = (man.X - tX0[i]) / dt; man.LastVy = (man.Y - tY0[i]) / dt;   // Г118
                 if (MR.SoftThaw && (tSx[i] != 0 || tSy[i] != 0)) man.Thaw = true;   // Г144: мягко толкнули — на следующем шаге не застывает «одним телом» внахлёст
-                man.LastFlag = tFlag[i]; man.LastBlocked = tBlocked[i];
+                man.LastFlag = tFlag[i]; man.LastBlocked = tBlocked[i]; man.LastPush = (byte)((tFlag[i] & 4) == 0 ? 0 : tPushOther[i] ? 2 : 1);
                 if (MR.PressWaitSec > 0 && (tFlag[i] & 4) != 0 && (tFlag[i] & 16) == 0)
                 {
                     double bl = JsMath.Hypot(tPx[i], tPy[i]);
@@ -1006,22 +1006,26 @@ namespace BattleCore
             }
             if (ri) wa = 0; else if (rj) wa = 1;   // жёсткий — неподвижное тело: сдвигается другой
             if (rel != Rel.Same) { if (ri) tMan[i].Thaw = true; else if (rj) tMan[j].Thaw = true; }   // чужой налез — жёсткий оттаивает
-            double capI = tCap[i], capJ = tCap[j];
+            double capI = tCap[i], capJ = tCap[j]; bool solid = false;
             if (rel == Rel.Enemy && M.EnemySolid && (tFlag[i] & 16) == 0 && (tFlag[j] & 16) == 0)
             {
                 // Г111 п.2: враг твёрдый — ход на врага гасится у касания, перекрытие разводится целиком (а не по кэпу, под который конь полз в строй)
                 var mi = tMan[i]; var mj = tMan[j];
                 double ai = mi.Vx * nx + mi.Vy * ny; if (ai < 0) { mi.Vx -= ai * nx; mi.Vy -= ai * ny; }   // n — от j к i: ход i к j — отрицательная проекция
                 double aj = mj.Vx * nx + mj.Vy * ny; if (aj > 0) { mj.Vx -= aj * nx; mj.Vy -= aj * ny; }
-                capI = Math.Max(capI, pen * wa); capJ = Math.Max(capJ, pen * (1 - wa));
+                capI = Math.Max(capI, pen * wa); capJ = Math.Max(capJ, pen * (1 - wa)); solid = true;
             }
             // Г144: свои и союзники вне боя толкаются мягко
             // (только свои по отряду: стоящий союзник уступает идущему целиком, Г111 п.2; глубже SoftDeepM — разводится сразу, чтобы тела не входили друг в друга)
-            double softCap = tMR.SoftOwnPush && rel == Rel.Same && tMan[i].Foe == null && tMan[j].Foe == null && (tMR.SoftOwnPushInMelee || !tM[i].InMelee && !tM[j].InMelee) && !tM[i].Fleeing && !tM[j].Fleeing && ((tFlag[i] | tFlag[j]) & 16) == 0
+            double softCap = tMR.SoftOwnPush && rel == Rel.Same && tMan[i].Foe == null && tMan[j].Foe == null && (tMR.SoftOwnPushInMelee || !tM[i].InMelee && !tM[j].InMelee || tMR.SoftWrapPush && (tMan[i].Fig.Wrap || tMan[j].Fig.Wrap || tMan[i].Fig.Returning || tMan[j].Fig.Returning)) && !tM[i].Fleeing && !tM[j].Fleeing && ((tFlag[i] | tFlag[j]) & 16) == 0
                 && !(tMR.NearWallM > 0 && (NearWall(i) || NearWall(j)))   // в узком месте (брод, проход, у стены) — по-старому: иначе кони сбивались в одну точку
                 ? tMR.SoftPushMps * dt + Math.Max(0, pen - tMR.SoftDeepM) : double.NaN;
-            Push(i, nx * pen * wa, ny * pen * wa, rel != Rel.Same ? j : -1, rel == Rel.Enemy, capI, softCap);
-            Push(j, -nx * pen * (1 - wa), -ny * pen * (1 - wa), rel != Rel.Same ? i : -1, rel == Rel.Enemy, capJ, softCap);
+            double dix = nx * pen * wa, diy = ny * pen * wa, djx = -nx * pen * (1 - wa), djy = -ny * pen * (1 - wa);
+            // Г144, правило 4 (проба): наткнулся на врага — встал там, где коснулся: тело отводится назад по своему же шагу, а не вбок по
+            // линии касания (капсулы под углом выталкивали коня вдоль фронта врага на 3–6 м/с — «отпрыгивал» вбок)
+            if (solid && tMR.EnemyStopBack) { Back(i, ref dix, ref diy); Back(j, ref djx, ref djy); }
+            Push(i, dix, diy, rel != Rel.Same ? j : -1, rel == Rel.Enemy, capI, softCap);
+            Push(j, djx, djy, rel != Rel.Same ? i : -1, rel == Rel.Enemy, capJ, softCap);
             if (rel == Rel.Same) { tSamePush[i] = true; tSamePush[j] = true; }
         }
 
@@ -1053,6 +1057,16 @@ namespace BattleCore
             if (ap >= 0) return;
             tDvx[i] -= ap * nx; tDvy[i] -= ap * ny; tYield[i] = true;   // Г118: уступил — встаёт разом, без предела тормоза
             if (mark && ap < -0.1) { tBlocked[i] = tM[j].P.U.Id; tBlockedEnemy[i] = enemy; }
+        }
+        static void Back(int i, ref double dx, ref double dy)
+        {
+            double dl = Math.Sqrt(dx * dx + dy * dy); if (dl < 1e-9) return;
+            double sx = tX[i] - tX0[i], sy = tY[i] - tY0[i], sl = Math.Sqrt(sx * sx + sy * sy);
+            if (sl < 0.01) return;   // стоял — как было
+            double c = -(sx * dx + sy * dy) / (sl * dl);   // насколько его шаг шёл навстречу толчку
+            if (c < 0.3) return;
+            double mag = Math.Min(dl / c, sl);
+            dx = -sx / sl * mag; dy = -sy / sl * mag;
         }
         static void Push(int i, double dx, double dy, int other, bool enemy, double cap = double.NaN, double soft = double.NaN)
         {

@@ -40,10 +40,18 @@ namespace BattleCore
         // Вернулась в строй и ось совпала со строем — снова идёт по строю (Turned = false)
         internal static void TurnAxes(IList<Mover> ms, double dt, Rules r)
         {
-            double step = r.Move.FigTurnDegPerSec * dt;
+            double step0 = r.Move.FigTurnDegPerSec * dt;
             foreach (var m in ms)
-                foreach (var s in m.Figs)
+                for (int k = 0; k < m.Figs.Count; k++)
                 {
+                    var s = m.Figs[k]; double step = step0;
+                    // Г144: колонна в охвате поворачивается не быстрее, чем её крайний боец идёт вбок со скоростью FigTurnEndMps: колонна
+                    // коней в 15 м, крутясь на 45 °/с, несла крайних боком на 6–9 м/с (95 % «коней вбок» в рубке)
+                    if (r.Move.FigTurnEndMps > 0 && k < m.P.Figs.Count)
+                    {
+                        double half = Math.Max(1, m.P.Figs[k].Depth / 2);
+                        step = Math.Min(step0, r.Move.FigTurnEndMps / half * 180 / Math.PI * dt);
+                    }
                     double want = s.Wrap ? s.WH : m.Fleeing && !double.IsNaN(s.FleeH) ? s.FleeH : m.P.Facing;
                     if (!s.Turned)
                     {

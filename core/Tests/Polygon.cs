@@ -516,6 +516,7 @@ static class Polygon
         public readonly Dictionary<string, int> BodyJumps = new Dictionary<string, int>();
         public int HorsePairsWorst; public string HorsePairsAt = "";   // Г122: кони вплотную   // BodyJumps — рисуемый курс тела коня (BodyFacing) прыгнул > 45° за кадр: «отряд, секунда» → сколько коней
         public readonly Dictionary<string, long> HorseByScene = new Dictionary<string, long>();
+        public readonly Dictionary<string, int> SideWhy = new Dictionary<string, int>();   // «конь вбок» — по обстоятельствам шага
     }
     public static string TraceUnit; public static int TraceMan; public static bool TraceCol; public static double TraceNear; public static string DumpFile; public static double DumpEvery, DumpFrom, DumpTo = 1e9;   // след одного бойца по кадрам (зонд smooth --trace [--col])
     // Г122: два своих коня вплотную (капсулы в осях курса пересекаются) — мерило считает пары за кадр
@@ -639,7 +640,16 @@ static class Polygon
                                     double h = man.Facing * Math.PI / 180, fx = Math.Sin(h), fy = -Math.Cos(h);   // курс тела, что рисуется (Г94)
                                     double along = vx * fx + vy * fy, side = Math.Abs(-vx * fy + vy * fx);
                                     if (-along > S.HorseBackMps) Add(sc.Name, "конь задом", -along, $"{who}: назад {-along:0.0} м/с", u.Name, now, S.HorseBackMps);
-                                    else if (side > S.HorseSideMps) Add(sc.Name, "конь вбок", side, $"{who}: вбок {side:0.0} м/с (курс {man.Facing:0}°, ход {MoveSim.HeadingOf(vx, vy):0}°)", u.Name, now, S.HorseSideMps);
+                                    if (side > S.HorseSideMps && -along <= S.HorseBackMps)
+                                    {
+                                        // разбор причины: что было с конём на этом шаге
+                                        var fg = man.Fig; string why = (fg != null && fg.Wrap ? "охват" : fg != null && fg.Returning ? "из охвата" : fg != null && fg.Fighting ? "колонна бьётся" : m.InMelee ? "отряд в схватке" : "вне схватки")
+                                            + (man.Foe != null ? ", свой противник" : "") + ((man.LastFlag & 16) != 0 ? ", натиск" : "")
+                                            + (man.LastPush == 2 ? ", толкнул чужой" : man.LastPush == 1 ? ", толкнул свой" : ", без толчка") + (man.WasRigid ? ", жёсткий" : "");
+                                        rep.SideWhy[why] = (rep.SideWhy.TryGetValue(why, out var sw) ? sw : 0) + 1;
+                                    }
+                                    else if (side > S.HorseSideMps) { }
+                                    if (-along > S.HorseBackMps) { } else if (side > S.HorseSideMps) Add(sc.Name, "конь вбок", side, $"{who}: вбок {side:0.0} м/с (курс {man.Facing:0}°, ход {MoveSim.HeadingOf(vx, vy):0}°)", u.Name, now, S.HorseSideMps);
                                 }
                                 double dh = Math.Abs(MoveSim.AngleDiff(p.head, man.Facing)) / dt;
                                 if (dh > turnMax && (v > 0.5 || p.vx * p.vx + p.vy * p.vy > 0.25)) Add(sc.Name, "курс", dh, $"{who}: поворот {dh:0}°/с", u.Name, now, turnMax);

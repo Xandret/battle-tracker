@@ -470,6 +470,13 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("AVOID") == "1") Rules.Base.Men.HorseAvoid = true;
     if (Environment.GetEnvironmentVariable("OWNAVOID") == "1") Rules.Base.Men.OwnAvoid = true;
     if (Environment.GetEnvironmentVariable("SOFTMELEE") == "1") Rules.Base.Men.SoftOwnPushInMelee = true;
+    if (Environment.GetEnvironmentVariable("WEVERY") != null) Rules.Base.Men.WrapEverySec = double.Parse(Environment.GetEnvironmentVariable("WEVERY"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("WWAVE") != null) Rules.Base.Men.WrapWaveCols = int.Parse(Environment.GetEnvironmentVariable("WWAVE"));
+    if (Environment.GetEnvironmentVariable("WEDGE") == "1") Rules.Base.Men.WrapEdgeOnly = true;
+    if (Environment.GetEnvironmentVariable("SOFTWRAP") == "1") Rules.Base.Men.SoftWrapPush = true;
+    if (Environment.GetEnvironmentVariable("STOPBACK") == "1") Rules.Base.Men.EnemyStopBack = true;
+    if (Environment.GetEnvironmentVariable("FTEND") != null) Rules.Base.Move.FigTurnEndMps = double.Parse(Environment.GetEnvironmentVariable("FTEND"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("NOWRAP") == "1") Rules.Base.Men.WrapOff = true;
     if (Environment.GetEnvironmentVariable("NTOL") != null) Rules.Base.Move.NarrowTolShare = double.Parse(Environment.GetEnvironmentVariable("NTOL"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("FARBACK") != null) Rules.Base.Command.FarBackK = double.Parse(Environment.GetEnvironmentVariable("FARBACK"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("FOEFACE") != null) Rules.Base.Men.HorseFoeFaceDeg = double.Parse(Environment.GetEnvironmentVariable("FOEFACE"), System.Globalization.CultureInfo.InvariantCulture);
@@ -501,6 +508,7 @@ if (args.Length > 0 && args[0] == "smooth")
     var rep = Polygon.Smooth(args.Skip(1).Where((a, i) => a != "--all" && a != "--col" && !(ti >= 0 && i + 1 >= ti && i + 1 <= ti + 2) && !(tn >= 0 && (i + 1 == tn || i + 1 == tn + 1)) && !(td >= 0 && (i + 1 == td || i + 1 == td + 1))).ToArray());
     Console.WriteLine($"замеров {rep.Samples}, нарушений {rep.Count}; кони вплотную (Г122): {rep.HorsePairs} пар за {rep.HorseFrames} кадров отрядов, наибольшее {rep.HorsePairsWorst} — {rep.HorsePairsAt}; в схватке {rep.HorsePairsMelee}");
     foreach (var kv in rep.ByKind.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Key}: {kv.Value} (худшее {rep.Worst[kv.Key]:0.0})");
+    foreach (var kv in rep.SideWhy.OrderByDescending(k => k.Value).Take(10)) Console.WriteLine($"  конь вбок — {kv.Key}: {kv.Value}");
     foreach (var kv in rep.BodyJumps.OrderByDescending(k => k.Value).Take(8)) Console.WriteLine($"  курс тела коня прыгнул > 45°: {kv.Key} — {kv.Value} коней");
     foreach (var kv in rep.ByScene.OrderByDescending(k => k.Value)) Console.WriteLine($"  сцена «{kv.Key}»: {kv.Value}{(rep.HorseByScene.TryGetValue(kv.Key, out var hp) ? $"; кони вплотную {hp}" : "")}");
     foreach (var kind in rep.ByKind.Keys) foreach (var l in rep.Lines.Where(l => l.Contains($": {kind} — ")).Take(all ? 1000 : 4)) Console.WriteLine("  " + l);
