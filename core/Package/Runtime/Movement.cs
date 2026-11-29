@@ -58,6 +58,7 @@ namespace BattleCore
         public bool Wrap; public double WX, WY, WH;
         public bool Morph; public double MTX, MTY;
         public bool Split; public double BaseX;
+        public List<double> TrailXs, TrailYs; public double TrailHx, TrailHy, TrailDepth;   // Г144: след головы колонны в охвате (ломаная), её голова и глубина колонны
         public double ArcX;   // сдвиг якоря колонны на дуге (по середине колонны); бойцы — относительно него
         public double SX, SY;   // Г123, дуги: место колонны в осях строя на этом шаге (ставит SplitArcs) — по нему и по месту бойца в колонне считается сдвиг дуги
         public double MV;   // Г123: ход места к новому (м/с) — разгоняется и тормозит, как отряд, иначе якорь не поспевает и колонна дёргается   // Г123: строй расступился перед постройкой — колонна сдвинута от своего места BaseX (оси строя)   // Г123: место колонны едет к новому (MTX, MTY в осях строя) — сужение и расширение без перескока

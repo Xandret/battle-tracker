@@ -470,6 +470,7 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("AVOID") == "1") Rules.Base.Men.HorseAvoid = true;
     if (Environment.GetEnvironmentVariable("OWNAVOID") == "1") Rules.Base.Men.OwnAvoid = true;
     if (Environment.GetEnvironmentVariable("SOFTMELEE") == "1") Rules.Base.Men.SoftOwnPushInMelee = true;
+    if (Environment.GetEnvironmentVariable("WTRAIL") == "1") Rules.Base.Men.WrapTrail = true;
     if (Environment.GetEnvironmentVariable("WEVERY") != null) Rules.Base.Men.WrapEverySec = double.Parse(Environment.GetEnvironmentVariable("WEVERY"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("WWAVE") != null) Rules.Base.Men.WrapWaveCols = int.Parse(Environment.GetEnvironmentVariable("WWAVE"));
     if (Environment.GetEnvironmentVariable("WEDGE") == "1") Rules.Base.Men.WrapEdgeOnly = true;
