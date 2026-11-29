@@ -44,6 +44,15 @@ namespace BattleCore
         [ThreadStatic] static bool[] tBlockedEnemy;
         [ThreadStatic] static Dictionary<FigState, List<int>> colOf;
         [ThreadStatic] static double[] avDx, avDy;
+        [ThreadStatic] static byte[] tWall;   // Г144: тело у непроходимого (вода, стена, постройка ближе NearWallM): 0 — не считано, 1 — нет, 2 — да
+        static bool NearWall(int i)
+        {
+            if (tWall[i] != 0) return tWall[i] == 2;
+            var F = tM[i].Field; double d = tMR.NearWallM, x = tX[i], y = tY[i];
+            bool near = F != null && d > 0 && (!MoveSim.Free(F, x + d, y) || !MoveSim.Free(F, x - d, y) || !MoveSim.Free(F, x, y + d) || !MoveSim.Free(F, x, y - d));
+            tWall[i] = (byte)(near ? 2 : 1);
+            return near;
+        }
         [ThreadStatic] static double[] tSx, tSy;   // Г144: сдвиг тела мягкими толчками своих за шаг   // проба: поправка желаемой скорости коня — разойтись со своими заранее   // Г122: кони по колоннам — для «своего переднего»
         [ThreadStatic] static bool[] tYield, tSamePush, tPushOther;   // Г123: толкнули только свои по отряду / кто-то чужой
         [ThreadStatic] static double[] tPx, tPy;   // Г118: на этом шаге уступил (взгляд вперёд) — ход меняет без предела тормоза
@@ -562,12 +571,14 @@ namespace BattleCore
             // Скорость сближения с соседом (по линии между телами) — не больше √(2·тормоз·зазор) + OwnPassMps; лишнее гасится только по
             // этой линии, так что боец не встаёт, а обтекает соседа сбоку. Вплотную — протискивается не быстрее OwnPassMps (мягкий толчок
             // разводит остальное). Жёсткие («одним телом») ни на кого не смотрят, но другие смотрят на них
-            if (MR.OwnBrake || MR.OwnBrakeMelee)
+            if (tWall == null || tWall.Length < ct) tWall = new byte[Math.Max(ct, 1024)];
+            Array.Clear(tWall, 0, ct);
+            if (MR.OwnBrake || MR.OwnBrakeMelee || MR.OwnBrakeNarrow)
             {
                 for (int i = 0; i < c; i++)
                 {
                     // в схватке (OwnBrakeMelee) — задние ряды встают в очередь за передними, а не напирают; на марше (OwnBrake) — проба
-                    if (tRigid[i] || tM[i].Fleeing || tMan[i].Foe != null || (tFlag[i] & (16 | 32)) != 0 || !(tM[i].InMelee ? MR.OwnBrakeMelee : MR.OwnBrake)) continue;
+                    if (tRigid[i] || tM[i].Fleeing || tMan[i].Foe != null || (tFlag[i] & (16 | 32)) != 0 || !(tM[i].InMelee ? MR.OwnBrakeMelee : MR.OwnBrake || MR.OwnBrakeNarrow && NearWall(i))) continue;
                     double vx = tDvx[i], vy = tDvy[i], v2 = vx * vx + vy * vy;
                     if (v2 < 0.01) continue;
                     double brake = amaxOf0[tMi[i]], xi = tX[i], yi = tY[i];
@@ -997,6 +1008,7 @@ namespace BattleCore
             // Г144: свои и союзники вне боя толкаются мягко
             // (только свои по отряду: стоящий союзник уступает идущему целиком, Г111 п.2; глубже SoftDeepM — разводится сразу, чтобы тела не входили друг в друга)
             double softCap = tMR.SoftOwnPush && rel == Rel.Same && tMan[i].Foe == null && tMan[j].Foe == null && (tMR.SoftOwnPushInMelee || !tM[i].InMelee && !tM[j].InMelee) && !tM[i].Fleeing && !tM[j].Fleeing && ((tFlag[i] | tFlag[j]) & 16) == 0
+                && !(tMR.NearWallM > 0 && (NearWall(i) || NearWall(j)))   // в узком месте (брод, проход, у стены) — по-старому: иначе кони сбивались в одну точку
                 ? tMR.SoftPushMps * dt + Math.Max(0, pen - tMR.SoftDeepM) : double.NaN;
             Push(i, nx * pen * wa, ny * pen * wa, rel != Rel.Same ? j : -1, rel == Rel.Enemy, capI, softCap);
             Push(j, -nx * pen * (1 - wa), -ny * pen * (1 - wa), rel != Rel.Same ? i : -1, rel == Rel.Enemy, capJ, softCap);
