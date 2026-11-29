@@ -1335,7 +1335,10 @@ namespace BattleCore
                 // Г81: отступающий не охватывает и кольца не держит — колонны к своим местам, иначе (при бойцах-телах, где
                 // бьющаяся колонна держит место у врага) отряд не оторвался бы от врага
                 bool leaving = x.Order != null && x.Order.Kind == OrderKind.Retreat && !x.Done;
-                if (foes.Count == 0 || leaving || x.P.Figs.Count == 0 || !Alive(x) || Formation.IsRing(x.P.U))   // бегущий никого не охватывает (Г70); каре и круг не охватывают (Г106)
+                // Г144: застигнутый в походной колонне (строй сложен в узость) не охватывает — его колонны, разворачиваясь каждая к своему
+                // противнику внутри узкого строя, накладывались друг на друга (ком в 2–3 слоя)
+                bool inColumn = R.Men.NoWrapInColumn && x.Cols < x.NominalCols && !x.NarrowFriend;   // строй сложен в узость местностью (колонны стоят в несколько рядов); сужение между стоящими своими — не в счёт
+                if (foes.Count == 0 || leaving || inColumn || x.P.Figs.Count == 0 || !Alive(x) || Formation.IsRing(x.P.U))   // бегущий никого не охватывает (Г70); каре и круг не охватывают (Г106)
                 {
                     foreach (var s in x.Figs) { s.Wrap = false; s.WFoe = null; }
                     continue;
@@ -1518,6 +1521,14 @@ namespace BattleCore
                                       && curT - Math.Max(s.WSeekT, s.FightT) < R.Men.WrapSeekHoldSec;
         void WrapToFoes()
         {
+            // Г144: один боец врага — одна колонна: раньше несколько колонн выбирали одного и того же ближайшего бойца и вставали друг на
+            // друга (ком в 2–3 слоя у окружённого отряда)
+            HashSet<Man> sought = null;
+            if (R.Men.WrapSeekExclusive)
+            {
+                sought = new HashSet<Man>();
+                foreach (var x0 in Movers) foreach (var s0 in x0.Figs) if (s0.Wrap && s0.WSeekMan != null && SeekHolds(s0)) sought.Add(s0.WSeekMan);
+            }
             foreach (var x in Movers)
             {
                 if (!Alive(x) || x.P.Figs.Count == 0 || Formation.IsRing(x.P.U)) continue;
@@ -1532,11 +1543,12 @@ namespace BattleCore
                     Man best = null; double bd = WrapSeekM;
                     foreach (var e in s.WFoe.Men)
                     {
-                        if (!e.Alive || Math.Abs(e.X - s.X) > bd || Math.Abs(e.Y - s.Y) > bd) continue;
+                        if (!e.Alive || Math.Abs(e.X - s.X) > bd || Math.Abs(e.Y - s.Y) > bd || sought != null && sought.Contains(e)) continue;
                         double d = JsMath.Hypot(e.X - s.X, e.Y - s.Y);
                         if (d < bd) { bd = d; best = e; }
                     }
                     if (best == null) continue;
+                    sought?.Add(best);
                     double ux = (best.X - s.AX) / Math.Max(1e-9, JsMath.Hypot(best.X - s.AX, best.Y - s.AY)), uy = (best.Y - s.AY) / Math.Max(1e-9, JsMath.Hypot(best.X - s.AX, best.Y - s.AY));
                     double back = x.P.Figs[k].Depth / 2 + 2 * rad + 0.2;   // голова колонны — вплотную к врагу
                     s.WX = best.X - ux * back; s.WY = best.Y - uy * back; s.WH = MoveSim.HeadingOf(ux, uy); s.WSeekT = curT; s.WSeekMan = best;
@@ -1623,7 +1635,7 @@ namespace BattleCore
             var order = cols.OrderBy(c => x.Figs[c[0]].WFoe == y ? 0 : 1)
                             .ThenBy(c => JsMath.Hypot(x.Figs[c[0]].X - Q.X, x.Figs[c[0]].Y - Q.Y)).ToList();
             // сперва те, чьё прежнее место ещё свободно, — остаются на нём (иначе соседи меняются местами каждые полсекунды)
-            var later = new List<List<int>>();
+            var later = new List<List<int>>(); var queued = new Dictionary<int, int>();   // сколько колонн уже стоит линиями за местом
             foreach (var col in order)
             {
                 var head = x.Figs[col[0]];
@@ -1649,7 +1661,15 @@ namespace BattleCore
                 int si = Nearest(free.Where(i => EdgeOfSlot(i) != forbid && (!sameEdge || EdgeOfSlot(i) == myEdge)), lx, ly);
                 if (si >= 0) { free.Remove(si); Take(col, si, 0, true); }
                 else if (sameEdge) foreach (int k in col) x.Figs[k].WFoe = null;   // на своей стороне мест нет — стоит в линии
-                else if (had || R.Men.WrapNoOppositeEdge) Take(col, Nearest(Enumerable.Range(0, slots.Count).Where(i => EdgeOfSlot(i) != forbid), lx, ly), col.Count, true);   // мест нет — второй линией за своим
+                else if (had || R.Men.WrapNoOppositeEdge)
+                {
+                    // мест нет — второй линией за своим; Г144: следующая такая колонна — третьей, и так далее (раньше все лишние колонны
+                    // получали одно и то же место второй линии и вставали друг на друга — «ком в 2–3 слоя» у окружённого отряда)
+                    int s2 = Nearest(Enumerable.Range(0, slots.Count).Where(i => EdgeOfSlot(i) != forbid), lx, ly);
+                    int depth = 1;
+                    if (R.Men.WrapQueueLines && s2 >= 0) { queued.TryGetValue(s2, out depth); queued[s2] = ++depth; }
+                    Take(col, s2, depth * col.Count, true);
+                }   // мест нет — второй линией за своим
                 else foreach (int k in col) x.Figs[k].WFoe = null;
             }
         }

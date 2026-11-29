@@ -145,6 +145,7 @@ namespace BattleCore
         public bool Reshaping;                   // Г136: перестраивается на ходу (форма, глубина) — в беспорядке, пока бойцы меняются местами
         public int SeatKey;                      // Г136: по какому строю рассажены командир и свита (колонна/линия, разворот, форма)
         public int ReshapeFrom;                  // шаг, с которого идёт перестроение
+        public bool NarrowFriend;                // строй сужен проходом между стоящими своими (а не местностью) — это не походная колонна
         public int AboutN;                       // сколько раз развернулся кругом
         public int SeekingN;                     // Г126: сколько бойцов идут на новое место (Reseat) — стоящий отряд при них не «одним телом»
         public bool CmdAway;                     // Г136: командир далеко от своего места — отряд не «одним телом» (ему надо пройти сквозь строй)
@@ -873,24 +874,24 @@ namespace BattleCore
                 foreach (var man in m.Men) if (man.Alive) { double back = -((man.X - P.X) * fx + (man.Y - P.Y) * fy); if (back > tail) tail = back; }
             }
             double from = Math.Max(0, s - tail), to = Math.Min(T.Length, s + LeadFor(1));
-            int want = m.NominalCols;
+            int want = m.NominalCols; bool wantFriend = false;
             // Б1: колонны узкие (1 м) и чувствуют каждые полметра прохода — точки проверки привязаны к меткам пути, а не к
             // хвосту строя (иначе соседние проверки то попадают на узость, то проскакивают её)
             if (M.MenBodies) from = Math.Floor(from / 2.5) * 2.5;
             for (double q = from; q <= to + 1e-9; q += 2.5)
             {
                 var (x, y, dx, dy) = T.AtMeters(Math.Min(q, T.Length));
-                var (l, rr) = F.Corridor(x, y, dx, dy, half, M.CorridorSlowK);
+                var (l, rr) = F.Corridor(x, y, dx, dy, half, M.CorridorSlowK); bool byFriend = false;
                 if (friendsNear.Count > 0)
                 {
                     // проход между стоящими своими: сужаемся, только если в него войдёт не меньше FriendGapCols колонн — иначе
                     // это стена, а не проход: ждём и обходим (Г61)
                     double fl = FriendProbe(x, y, -dy, dx, l), fr = FriendProbe(x, y, dy, -dx, rr);
                     // проход — если в него войдёт не меньше FriendGapCols колонн и FriendGapShare строя (иначе 400 коней шли змейкой по 2)
-                    if (fl + fr < l + rr && ColsFor(fl + fr) >= Math.Max(M.FriendGapCols, M.FriendGapShare * m.NominalCols)) { l = fl; rr = fr; }
+                    if (fl + fr < l + rr && ColsFor(fl + fr) >= Math.Max(M.FriendGapCols, M.FriendGapShare * m.NominalCols)) { l = fl; rr = fr; byFriend = true; }
                 }
                 int c = ColsFor(M.NarrowCentered ? 2 * Math.Min(l, rr) : l + rr);   // Г111 п.5: строй стоит на оси пути — меряем по меньшему плечу
-                if (c < want && (q <= s || q - s <= LeadFor(c))) want = c;
+                if (c < want && (q <= s || q - s <= LeadFor(c))) { want = c; wantFriend = byFriend; }
             }
             // Б1: шире — не раньше NarrowWidenSec после перестроения и только если шире хотя бы на 2 колонны (или обратно в
             // линию): иначе строй дёргается между 6 и 7 колоннами на каждом бугорке берега
@@ -901,7 +902,7 @@ namespace BattleCore
             if (M.MenBodies && M.NarrowTolShare > 0 && want < m.Cols && want > m.Cols * (1 - M.NarrowTolShare)) want = m.Cols;
             if (!deploy && M.MenBodies && want > m.Cols && want < m.NominalCols && (want - m.Cols < 2 || m.NarrowSince < M.NarrowWidenSec)) want = m.Cols;
             if (!deploy && M.MenBodies && want > m.Cols && m.NarrowSince < M.NarrowWidenSec) want = m.Cols;
-            if (want != m.Cols) { SetCols(m, want); m.NarrowSince = 0; }
+            if (want != m.Cols) { SetCols(m, want); m.NarrowSince = 0; m.NarrowFriend = want < m.NominalCols && wantFriend; }
             if (M.SplitAround && M.MenBodies && M.SlotMorphK > 0 && m.Figs.Count == n) SplitAround(m, m.Cols == m.NominalCols, s, tail, r);
         }
 

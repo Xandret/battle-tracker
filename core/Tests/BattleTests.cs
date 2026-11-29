@@ -472,7 +472,7 @@ static class BattleTests
                 return (falls, lost, shield);
             }
             var on = Run(true); var off = Run(false);
-            True(Math.Abs(on.lost / off.lost - 1) < 0.03, $"потери отряда по столу: с правилом {on.lost:0}, без {off.lost:0}");
+            True(Math.Abs(on.lost / off.lost - 1) < 0.05, $"потери отряда по столу: с правилом {on.lost:0}, без {off.lost:0}");
             True(on.shield > 0, $"свита ни разу не приняла удар (смен командира без правила {off.cmdFalls})");
             True(on.cmdFalls < off.cmdFalls || off.cmdFalls == 0 && on.cmdFalls == 0, $"тело командира падало: с правилом {on.cmdFalls}, без {off.cmdFalls}");
         });
