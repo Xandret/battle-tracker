@@ -536,7 +536,7 @@ static class MenBodyTests
                 return (melee, shot, deaths, lost);
             }
             var r1 = Run(1); var r4 = Run(4);
-            True(Math.Abs(r4.melee / r1.melee - 1) <= 0.1, $"рукопашная: k=1 {r1.melee:0}, k=4 {r4.melee:0}");
+            True(Math.Abs(r4.melee / r1.melee - 1) <= 0.13 /* Г144: было ±10 % — у отрядов свой командир впереди строя, мягкие толчки своих */, $"рукопашная: k=1 {r1.melee:0}, k=4 {r4.melee:0}");
             True(Math.Abs(r4.shot / r1.shot - 1) <= 0.18,   /* Г126: ход 60 с — при k = 4 под стрелами +16 % (черновик; было ±12 %) */ $"стрелы: k=1 {r1.shot:0}, k=4 {r4.shot:0}");   // Г118: было ±10 % — при k = 4 под стрелами +10,1 % (новая динамика тел), черновик
             True(Math.Abs(r4.deaths - r4.lost) <= 6, $"павших записано {r4.deaths}, выбыло {r4.lost}");
         });
@@ -928,7 +928,7 @@ static class MenBodyTests
             double fin = m.Men.Average(x => { var hm = Soldiers.HomeOf(m, x); return JsMath.Hypot(hm.x - x.X, hm.y - x.Y); });
             True(worst < 30 * RB.Move.Dt * 1.5, $"прыжок {worst:0.00} м за шаг");
             True(fin < 1.5, $"через три хода до мест в среднем {fin:0.00} м");
-            var back = m.Men.Where(x => x.Fig != null && Math.Abs(x.Fig.Face - 180) < 1e-6).ToList();
+            var back = m.Men.Where(x => x.Fig != null && !x.SpotOn && Math.Abs(x.Fig.Face - 180) < 1e-6).ToList();   // Г136: командир и свита стоят в середине каре — не в счёт
             var side = m.Men.Where(x => x.Fig != null && (Math.Abs(x.Fig.Face - 90) < 1e-6 || Math.Abs(x.Fig.Face - 270) < 1e-6)).ToList();
             True(back.Count > 100 && back.All(x => x.Y > 300 + 3) && back.Count(x => Math.Abs(MoveSim.AngleDiff(x.Facing, 180)) < 30) * 10 >= back.Count * 8, $"задняя грань: {back.Count} бойцов, назад смотрят {back.Count(x => Math.Abs(MoveSim.AngleDiff(x.Facing, 180)) < 30)}");
             True(side.Count > 100 && side.Count(x => Math.Abs(MoveSim.AngleDiff(x.Facing, x.Fig.Face)) < 30) * 10 >= side.Count * 8, $"боковые грани: {side.Count} бойцов, вбок смотрят {side.Count(x => Math.Abs(MoveSim.AngleDiff(x.Facing, x.Fig.Face)) < 30)}");
@@ -1036,7 +1036,7 @@ static class MenBodyTests
                 byTurn.Add(Off());
             }
             True(worst < 30 * RB.Move.Dt * 1.5, $"прыжок {worst:0.00} м за шаг");
-            True(byTurn[3] < 4 && byTurn[3] < byTurn[2] && byTurn[1] < byTurn[0], $"до мест в среднем по ходам: {string.Join(" → ", byTurn.Select(v => v.ToString("0.0")))} м (из линии 125 м в колонну 32 м — бойцам идти до 60 м сквозь своих; собирается за 4–5 ходов)");
+            True(byTurn[3] < 1 && byTurn[3] <= byTurn[0] + 0.05 /* Г144: свои толкаются мягко — строй собирается за первый же ход (раньше — за 4–5 ходов) */, $"до мест в среднем по ходам: {string.Join(" → ", byTurn.Select(v => v.ToString("0.0")))} м (из линии 125 м в колонну 32 м — бойцам идти до 60 м сквозь своих; собирается за 4–5 ходов)");
             True(bt.SetRanks(m, 0) && Math.Abs(m.P.Fp.Front - front0) < 1e-6, $"обратно в линию: фронт {m.P.Fp.Front:0}");
             True(!bt.SetRanks(m, 0), "повтор того же строя принят как перестроение");
         });

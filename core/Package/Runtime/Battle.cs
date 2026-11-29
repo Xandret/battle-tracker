@@ -1036,7 +1036,9 @@ namespace BattleCore
                 var s = m.Figs[k];
                 // у бойцов-тел колонна там, где её якорь: середина бойцов отстаёт от него на полколонны и края не достаёт
                 double px = MenMode ? s.AX : s.X, py = MenMode ? s.AY : s.Y;
-                if (!(px < e || py < e || px > Geo.W - e || py > Geo.H - e)) continue;
+                // …или середина её бойцов уже у края (Г144: якорь вставал в 4 м от края у точки бегства, двое последних стояли на самом краю — отряд не уходил с поля)
+                bool menOut = MenMode && s.MenN > 0 && (s.X < e || s.Y < e || s.X > Geo.W - e || s.Y > Geo.H - e);
+                if (!(px < e || py < e || px > Geo.W - e || py > Geo.H - e) && !menOut) continue;
                 m.LeftMen += (int)m.P.Figs[k].Men; m.LaidMen -= (int)m.P.Figs[k].Men; left++;
                 m.Men.RemoveAll(x => x.Fig == s); m.MenVersion++;
                 m.Figs.RemoveAt(k); m.P.Figs.RemoveAt(k);
