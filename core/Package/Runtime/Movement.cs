@@ -150,6 +150,7 @@ namespace BattleCore
         public bool CmdAway;                     // Г136: командир далеко от своего места — отряд не «одним телом» (ему надо пройти сквозь строй)
         public double CmdWaitSec;                // Г136: сколько секунд за ход отряд шёл вполсилы, пока командир вставал на место
         public double OffX, OffY;                // Г144: смещение рамки от линии пути (после поворота вокруг фланга) — сходит на нет на ходу
+        public int WindFoe, WindSide; public double WindPhiP, WindPhiN;   // Г144, охват крылом: вокруг кого, с какой его стороны и на сколько повернулись крылья (рад)
         public double WrapAdmitT = double.NegativeInfinity;   // Г144: когда в охват ушла последняя пара колонн (часы боя)
         public bool Gallop;                      // Г126: последний разбег натиска — отряд идёт галопом (ставит Step)
         public bool ChargeReady;                 // Г90: натиск готов (ставит бой) — кони с разбега пешему врагу не уступают

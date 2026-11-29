@@ -645,7 +645,7 @@ static class Polygon
                                         // разбор причины: что было с конём на этом шаге
                                         var fg = man.Fig; string why = (fg != null && fg.Wrap ? "охват" : fg != null && fg.Returning ? "из охвата" : fg != null && fg.Fighting ? "колонна бьётся" : m.InMelee ? "отряд в схватке" : "вне схватки")
                                             + (man.Foe != null ? ", свой противник" : "") + ((man.LastFlag & 16) != 0 ? ", натиск" : "")
-                                            + (man.LastPush == 2 ? ", толкнул чужой" : man.LastPush == 1 ? ", толкнул свой" : ", без толчка") + (man.WasRigid ? ", жёсткий" : "");
+                                            + (man.LastPush == 2 ? ", толкнул чужой" : man.LastPush == 1 ? (man.LastPushBy == 1 ? ", толкнул сосед по колонне" : man.LastPushBy == 2 ? ", толкнула другая колонна в охвате" : ", толкнула колонна в строю") : ", без толчка") + (man.WasRigid ? ", жёсткий" : "");
                                         rep.SideWhy[why] = (rep.SideWhy.TryGetValue(why, out var sw) ? sw : 0) + 1;
                                     }
                                     else if (side > S.HorseSideMps) { }
