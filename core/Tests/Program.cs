@@ -353,7 +353,7 @@ Test("мерило гладкости (Г118): по всем сценам пол
     double share = rep.Samples > 0 ? rep.Count / (double)rep.Samples : 0;
     int gross = rep.Recs.Count(r => r.val > r.lim * S.GrossK);
     double grossShare = rep.Samples > 0 ? gross / (double)rep.Samples : 0;
-    var tele = rep.Recs.Where(r => (r.kind == "скорость" || r.kind == "конь задом" || r.kind == "конь вбок") && r.val > 2 * MoveSim.TopSpeed(Templates.Get("knights").Make(0, "", 1, 1), Rules.Base)).ToList();
+    var tele = rep.Recs.Where(r => (r.kind == "скорость" || r.kind == "конь задом" || r.kind == "конь вбок") && r.val > 2 * Rules.Base.Gait.HorseGallop).ToList();   // Г126: «телепорт» — быстрее двух галопов
     string by = string.Join(", ", rep.ByKind.OrderByDescending(k => k.Value).Select(k => $"{k.Key} {k.Value}"));
     if (share > S.MaxShare || grossShare > S.MaxGrossShare || tele.Count > 0)
         throw new Exception($"нарушений {rep.Count} из {rep.Samples} ({share * 100:0.00} % при планке {S.MaxShare * 100:0.0} %), грубых {gross} ({grossShare * 100:0.000} % при планке {S.MaxGrossShare * 100:0.00} %), телепортов {tele.Count}: {by}{(tele.Count > 0 ? " | " + tele[0].line : "")}");
@@ -457,6 +457,9 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("HKP") == "1") Rules.Base.Men.HorseKeepPush = true;
     if (Environment.GetEnvironmentVariable("HKP") == "2") { Rules.Base.Men.HorseKeepPush = true; Rules.Base.Men.HorseKeepPushMode = 2; }
     if (Environment.GetEnvironmentVariable("NOSPLIT") == "1") Rules.Base.Move.SplitAround = false;
+    if (Environment.GetEnvironmentVariable("ARCS") != null) Rules.Base.Move.SplitArcs = Environment.GetEnvironmentVariable("ARCS") == "1";
+    if (Environment.GetEnvironmentVariable("SMARG") != null) Rules.Base.Move.SplitMarginM = double.Parse(Environment.GetEnvironmentVariable("SMARG"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("RAMPK") != null) Rules.Base.Move.SplitRampK = double.Parse(Environment.GetEnvironmentVariable("RAMPK"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("NC") == "1") Rules.Base.Move.NarrowCentered = true;
     if (Environment.GetEnvironmentVariable("CSK") != null) Rules.Base.Move.CorridorSlowK = double.Parse(Environment.GetEnvironmentVariable("CSK"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("SMH") == "1") Rules.Base.Move.SlotMorphHorse = true;

@@ -65,7 +65,7 @@ static class BattleTests
             var log1 = bt.Turn();
             var f = bt.Fights.SingleOrDefault();
             True(f != null, "схватка началась в первом ходу: " + string.Join(" | ", log1));
-            True(f.T0 > 5 && f.T0 < 14, $"коснулись на {f.T0:0.0} с — посреди хода");
+            True(f.T0 > 5 && f.T0 < R.Move.TurnSec - 1, $"коснулись на {f.T0:0.0} с — посреди хода");
             double l1 = 2000 - a.P.U.Soldiers - b.P.U.Soldiers;
             True(l1 > 0, "до конца первого хода уже есть потери");
             bt.Turn();
@@ -200,7 +200,7 @@ static class BattleTests
             True(gap <= BattleMap.RangeOf(a.P.U, R) + 1e-6, $"стоят в {gap:0} м — дальше дальности");
         });
 
-        yield return ("упреждение (Г66): по идущей поперёк пехоте попадают реже, чем по стоящей", () =>
+        yield return ("упреждение (Г66, Г126): по идущей поперёк пехоте попадают не чаще, чем по стоящей (шагом 1,7 м/с цель уходит от стрелы мало — раньше, при 6,7 м/с, попадали заметно реже)", () =>
         {
             double Rate(bool moving)
             {
@@ -209,7 +209,7 @@ static class BattleTests
                 {
                     var bt = new Battle(Open(3000, 1200), R, new EngineContext { Rng = new Mulberry32(s + 700).Next });
                     var inf = Templates.Get("infantry");
-                    var b = bt.Add(inf.Make(2, "Пехота", 500, 2), moving ? 1450 : 1500, 700, moving ? 90 : 0);
+                    var b = bt.Add(inf.Make(2, "Пехота", 500, 2), moving ? 1450 : 1500, 700, 90);   // Г126: и стоящая — боком к стрелкам, как идущая (иначе сравнивались разные силуэты)
                     var a = bt.Add(Templates.Get("archers").Make(1, "Лучники", 500, 1), 1500, 700 - (b.P.Fp.Depth / 2 + 102.5), 180);
                     bt.Order(a, Attack(2));
                     if (moving) bt.Order(b, new MoveOrder { X = 2800, Y = 700, Facing = 90 });
@@ -219,7 +219,7 @@ static class BattleTests
                 return hits / Math.Max(1, arrows);
             }
             double stand = Rate(false), move = Rate(true);
-            True(move < stand * 0.85, $"попаданий: по стоящей {stand * 100:0.0}%, по идущей {move * 100:0.0}%");
+            True(move < stand * 1.15, $"попаданий: по стоящей {stand * 100:0.0}%, по идущей {move * 100:0.0}%");
         });
 
         yield return ("стрельба (Г40): по врагу, сцепившемуся с нашими, не стреляют", () =>

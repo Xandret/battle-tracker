@@ -189,7 +189,8 @@ namespace BattleCore
                     double d = JsMath.Hypot(a.P.X - b.P.X, a.P.Y - b.P.Y) - ra - JsMath.Hypot(b.P.Fp.Front, b.P.Fp.Depth) / 2;
                     if (d < (SameSide(a.P.U, b.P.U) ? MR.FarFriendM : MR.FarEnemyM)) ok = false;
                 }
-                unitRigid[i] = ok && !a.Reforming && !a.Figs.Exists(f => f.Morph);   // Г123: колонны съезжаются — жёстких нет (жёсткие друг с другом не сталкиваются)   // перестраивается (узость, выбор построения Г101) — жёстких нет: вставшие на места стеной не пускали бы идущих
+                // Г126: отряд стоит, а кто-то ещё идёт на своё место (пересадка) — жёстких нет: застывшие «где стоял» стеной не пускали идущих
+                unitRigid[i] = ok && !a.Reforming && !a.Figs.Exists(f => f.Morph) && (a.Vs > 0.05 || a.SeekingN == 0);   // Г123: колонны съезжаются — жёстких нет (жёсткие друг с другом не сталкиваются)   // перестраивается (узость, выбор построения Г101) — жёстких нет: вставшие на места стеной не пускали бы идущих
             }
             RigidUnits = 0; foreach (var ok in unitRigid) if (ok) RigidUnits++;
             RigidMen = 0;
@@ -216,9 +217,9 @@ namespace BattleCore
                 // Г81: отступающая пехота пятится лицом к врагу; конь назад не пятится — развернётся (Г94)
                 bool retreating = m.Order != null && m.Order.Kind == OrderKind.Retreat && !m.Done, backing = !horse && retreating;
                 double turn = (horse ? MR.HorseTurnDegPerSec : MR.FootTurnDegPerSec) * dt;
-                double uBodyMax = MoveSim.TopSpeed(m.P.U, r) * (m.ChargeReady ? r.Cavalry.ChargeMult : 1) * MR.BodyMaxK;   // Г118
+                double uBodyMax = MoveSim.BodyTop(m, r) * MR.BodyMaxK;   // Г118
                 double backMax = horse ? MR.HorseBackMps : MR.FootBackMps, sideMax = horse ? MR.HorseSideMps : MR.FootSideMps;
-                bool uRigid = unitRigid[mi];
+                bool uRigid = unitRigid[mi]; int seeking = 0;
                 foreach (var man in m.Men)
                 {
                     if (!man.Alive || man.Fig == null) continue;
@@ -250,6 +251,9 @@ namespace BattleCore
                         lx *= sp; ly *= sp;
                         lx += Math.Sin(time * 2 * Math.PI / (2 + hu) + hu * 6.283) * MR.FleeWanderM * ramp;
                     }
+                    // Г123, дуги: место бойца отходит в сторону по его положению вдоль пути — шеренга за шеренгой, след в след
+                    double arc = m.Fleeing || s.Wrap ? 0 : MoveSim.ArcOffset(m, s, man.Lx, man.Ly) - s.ArcX;
+                    bool arcMoves = Math.Abs(arc - man.ArcWas) > 1e-4; man.ArcWas = arc; lx += arc;
                     double hx = s.AX + lx * s.Hc - ly * s.Hs, hy = s.AY + lx * s.Hs + ly * s.Hc;
                     // Б5: место в непроходимом (хвост колонны в доме, в воде) — ближайшая точка ближайшей проходимой клетки: боец не лезет
                     // в стену и не стоит в доме, куда его поставили
@@ -284,6 +288,7 @@ namespace BattleCore
                     if (retreating && s.Fighting) { double ad = cx * s.FightX + cy * s.FightY; if (ad > 0) { cx -= ad * s.FightX; cy -= ad * s.FightY; } }
                     // В14: новое или далёкое место — шагом или трусцой сверх хода колонны
                     double far = JsMath.Hypot(hx - man.X, hy - man.Y);
+                    if (man.Reseat && far > MR.ReseatM) seeking++;
                     // к месту напрямик не пройти (строй сложился у моста, а боец за водой) — по карте направлений отряда,
                     // как шла фигурка (MoveSim.Desire); проверка — раз в ViaEvery шагов, у каждого бойца в свой шаг
                     var F = m.Field;
@@ -321,7 +326,7 @@ namespace BattleCore
                     // Г86: одним телом с колонной — замораживается там, где стоит (сдвиг от якоря в осях колонны), без прыжка на место;
                     // место догонит, когда оттает. Курс — по Г94, как у всех
                     bool atHome = far < MR.RigidSnapM && (F == null || MoveSim.Free(F, hx, hy));
-                    bool rigid = uRigid && atHome && !s.Fighting && !s.Wrap && !s.Morph && !s.Returning && !man.Reseat && !down && !waiting && !man.Thaw && !inForest && double.IsNaN(man.PostX)
+                    bool rigid = uRigid && atHome && !s.Fighting && !s.Wrap && !s.Morph && !arcMoves && !s.Returning && !man.Reseat && !down && !waiting && !man.Thaw && !inForest && double.IsNaN(man.PostX)
                         // Г118: одним телом — только когда тело уже идёт со скоростью якоря и колонна не поворачивает: иначе тело разом
                         // принимало ход якоря (22 → 1 м/с за кадр), а при повороте колонны задние тела метались вбок со скоростью колонны × глубина
                         && JsMath.Hypot(man.Vx - s.AVx, man.Vy - s.AVy) <= MR.RigidSnapMps && (double.IsNaN(s.HdWas) || Math.Abs(MoveSim.AngleDiff(s.HdWas, s.Hd)) <= MR.RigidTurnDegPerSec * dt);
@@ -398,6 +403,7 @@ namespace BattleCore
                     if (half + rad > maxBody) maxBody = half + rad;
                     c++;
                 }
+                m.SeekingN = seeking;
             }
 
             // Б5: деревья — неподвижные тела после бойцов (индексы c…ct): в сетках взгляда и толкотни, в счёте бойцов — нет

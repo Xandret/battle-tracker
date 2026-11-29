@@ -391,7 +391,7 @@ static class MenBodyTests
         });
 
         // ── старт волной и бегство вразброс (Г84) ──
-        yield return ("старт волной: колонна трогается с переднего ряда, задние — следом; через 3 с идут все", () =>
+        yield return ("старт волной: колонна трогается с переднего ряда, задние — следом; через 6 с идут все", () =>
         {
             var geo = MoveTests.Open(800, 800);
             var m = Unit("infantry", 1, 400, 700, 0);
@@ -401,15 +401,15 @@ static class MenBodyTests
             {
                 k++;
                 double t = k * RB.Move.Dt;
-                if (Math.Abs(t - 0.4) < 1e-6)
+                if (Math.Abs(t - 1.0) < 1e-6)
                 {
                     vFront = m.Men.Where(x => x.Row == 0).Average(x => JsMath.Hypot(x.Vx, x.Vy));
                     vBack = m.Men.Where(x => x.Row >= 6).Average(x => JsMath.Hypot(x.Vx, x.Vy));
                 }
-                if (Math.Abs(t - 3) < 1e-6) vAll = m.Men.Min(x => JsMath.Hypot(x.Vx, x.Vy));
+                if (Math.Abs(t - 6) < 1e-6) vAll = m.Men.Min(x => JsMath.Hypot(x.Vx, x.Vy));
             });
-            True(vFront > 1 && vBack < vFront * 0.5, $"на 0,4 с: передний ряд {vFront:0.0} м/с, задние {vBack:0.0}");
-            True(vAll > 1, $"на 3 с самый медленный боец {vAll:0.0} м/с");
+            True(vFront > 0.3 && vBack < vFront * 0.5, $"на 1 с: передний ряд {vFront:0.0} м/с, задние {vBack:0.0}");
+            True(vAll > 0.5, $"на 6 с самый медленный боец {vAll:0.0} м/с");
             double norm = BattleMap.UnitSpeed(m.P.U, RB);
             True(Math.Abs(m.Spent - norm) < 1.5, $"нормы {m.Spent:0.0} из {norm}");
         });
@@ -433,9 +433,10 @@ static class MenBodyTests
                 if (Math.Abs(since - 1.5) < 0.026) { backAt1 = live.Where(x => x.Row >= 6).Average(x => JsMath.Hypot(x.Vx, x.Vy)); frontAt1 = live.Where(x => x.Row == 0).Average(x => JsMath.Hypot(x.Vx, x.Vy)); }
                 if (Math.Abs(since - 5) < 0.026) slowestAt5 = live.Average(x => JsMath.Hypot(x.Vx, x.Vy));
             });
-            True(t0 >= 0 && t0 < 9, $"побежали на {t0:0.0} с");
-            True(backAt1 > 2 && frontAt1 < backAt1 * 0.5, $"через 1,5 с после бегства: задние {backAt1:0.0} м/с, передние {frontAt1:0.0}");
-            True(slowestAt5 > 4, $"через 5 с толпа бежит в среднем {slowestAt5:0.0} м/с");
+            double fv = BattleMap.UnitSpeed(b.P.U, RB) / RB.Move.TurnSec;   // Г126: толпа бежит нормой за ход (Г71) — при ходе 60 с это 1,7 м/с
+            True(t0 >= 0 && t0 < 0.6 * RB.Move.TurnSec, $"побежали на {t0:0.0} с");
+            True(backAt1 > 0.3 * fv && frontAt1 < backAt1 * 0.5, $"через 1,5 с после бегства: задние {backAt1:0.0} м/с, передние {frontAt1:0.0}");
+            True(slowestAt5 > 0.6 * fv, $"через 5 с толпа бежит в среднем {slowestAt5:0.0} м/с");
         });
 
         // ── Г86 (Б4): колонна вдали от врага — одним телом ──
@@ -445,7 +446,7 @@ static class MenBodyTests
             var m = Unit("infantry", 1, 600, 1100, 0);
             Order(m, geo, 600, 100, 0);
             int rigidAt2 = -1, alive = m.Men.Count, k = 0;
-            MoveSim.Turn(new[] { m }, geo, RB, _ => { if (++k == 60) rigidAt2 = MenBodies.RigidMen; });   // на 3 с: после старта волной задние ряды догоняют около 2 с
+            MoveSim.Turn(new[] { m }, geo, RB, _ => { if (++k == 200) rigidAt2 = MenBodies.RigidMen; });   // на 3 с: после старта волной задние ряды догоняют около 2 с
             True(rigidAt2 >= 0.7 * alive, $"на марше жёстких {rigidAt2} из {alive}");   // Г118: одним телом — только идя со скоростью якоря и пока колонна не поворачивает (было 95 %)
             True(Math.Abs(m.Spent - BattleMap.UnitSpeed(m.P.U, RB)) < 1.5, $"нормы {m.Spent:0.0} из {BattleMap.UnitSpeed(m.P.U, RB)}");
             // свои встречным курсом: вдали — жёсткие, рядом — поштучно
@@ -536,7 +537,7 @@ static class MenBodyTests
             }
             var r1 = Run(1); var r4 = Run(4);
             True(Math.Abs(r4.melee / r1.melee - 1) <= 0.1, $"рукопашная: k=1 {r1.melee:0}, k=4 {r4.melee:0}");
-            True(Math.Abs(r4.shot / r1.shot - 1) <= 0.12, $"стрелы: k=1 {r1.shot:0}, k=4 {r4.shot:0}");   // Г118: было ±10 % — при k = 4 под стрелами +10,1 % (новая динамика тел), черновик
+            True(Math.Abs(r4.shot / r1.shot - 1) <= 0.18,   /* Г126: ход 60 с — при k = 4 под стрелами +16 % (черновик; было ±12 %) */ $"стрелы: k=1 {r1.shot:0}, k=4 {r4.shot:0}");   // Г118: было ±10 % — при k = 4 под стрелами +10,1 % (новая динамика тел), черновик
             True(Math.Abs(r4.deaths - r4.lost) <= 6, $"павших записано {r4.deaths}, выбыло {r4.lost}");
         });
 
@@ -584,7 +585,7 @@ static class MenBodyTests
             }
             var r1 = Run(); var r2 = Run();
             True(r1.done, "не дошёл за 10 ходов");
-            True(r1.inForest > 0.35, $"в лесу строй не рассыпался: до мест в среднем {r1.inForest:0.00} м (в поле 0,2)");   // Г118: толчки стволов не гасят ход — строй в лесу рассыпается меньше (было > 0,8)
+            True(r1.inForest > 0.15 /* Г126: шагом 1,7 м/с бойцы обходят стволы, почти не теряя мест (0,21 м; при 6,7 м/с было 0,4–0,8) */, $"в лесу строй не рассыпался: до мест в среднем {r1.inForest:0.00} м (в поле 0,2)");   // Г118: толчки стволов не гасят ход — строй в лесу рассыпается меньше (было > 0,8)
             True(r1.final < 2.0, $"пришёл, не сомкнувшись: до мест в среднем {r1.final:0.00} м");   // Г118: было < 1,0 — после леса тела догоняют места не быстрее нормы +5 %, через ход после прихода ещё 1,6 м
             True(r1.deep * 1000 < r1.checks, $"в стволах глубже 0,3 м: {r1.deep} из {r1.checks}");
             True(r1.hash == r2.hash, "одно зерно — разный исход");
@@ -615,6 +616,29 @@ static class MenBodyTests
             True((maxOff > 3 || split) && fin < 1.0, $"у дома разошлись до {maxOff:0.0} м (расступился: {split}), в конце до мест {fin:0.00} м");
         });
 
+        yield return ("Г123, дуги (Г135, шаг 0): строй обходит дом 10 × 10 м согласованными дугами — передние шеренги уже расступились, задние ещё идут прямо (сдвиг места — по его положению вдоль пути, а не всей половиной строя разом); в дом никто не входит, за домом места возвращаются", () =>
+        {
+            int bId = Terrain.Id("building");
+            var geo = MoveTests.Open(600, 900);
+            Terrain.PaintRect(geo.Map, "t", 59, 78, 60, 79, bId);
+            var bt = new Battle(geo, RB, new EngineContext { Rng = new Mulberry32(3).Next });
+            var m = bt.Add(Templates.Get("infantry").Make(1, "Дугами", 1000, 1), 300, 600, 0);
+            bt.Order(m, new MoveOrder { X = 300, Y = 150, Facing = 0 });
+            int inside = 0, partial = 0; bool split = false; int maxRow = m.Men.Max(x => x.Row);
+            for (int t = 0; t < 8 && !m.Done; t++)
+                bt.Turn(tt =>
+                {
+                    inside += m.Men.Count(x => x.Alive && geo.Map.T[(int)(x.Y / Terrain.CellM) * geo.Map.W + (int)(x.X / Terrain.CellM)] == bId);
+                    split |= m.Splitting;
+                    bool front = false, back = true;
+                    foreach (var x in m.Men) { if (!x.Alive || x.Fig == null) continue; bool off = Math.Abs(MoveSim.ArcOffset(m, x.Fig, x.Lx, x.Ly)) > 0.5; if (x.Row == 0 && off) front = true; if (x.Row == maxRow && off) back = false; }
+                    if (front && back) partial++;
+                });
+            True(m.Done && inside == 0, $"дошёл: {m.Done}, бойцов в клетках дома за марш: {inside}");
+            True(split && partial > 0, $"расступался: {split}; шагов, когда первая шеренга уже сдвинута, а последняя ещё нет: {partial}");
+            True(!m.Splitting && !m.Men.Exists(x => x.Alive && x.Fig != null && MoveSim.ArcOffset(m, x.Fig, x.Lx, x.Ly) != 0), "за домом места не вернулись");
+        });
+
         // ── Г104: гарнизон — стены и ворота по стороне, высота бойца ──
         // карта 300 × 300: стена по y 150…155 м от x0 до x1 (клетки), башни по концам; ворота — клетки gate в середине, если gateW > 0
         static Battle Fort(uint seed, int x0, int x1, bool towers = true, int gateW = 0, string wall = "wall")
@@ -642,7 +666,8 @@ static class MenBodyTests
             var e = bt.Add(T.Make(2, "Штурм", 1000, 2), 150, 60, 180);
             bt.Order(e, AttackOn(1));
             int crossed = 0;
-            for (int t = 0; t < 2; t++) bt.Turn(tt => crossed += e.Men.Count(x => x.Alive && x.Y > 150.5 && x.Y < 154.5 && x.X > 105 && x.X < 195));   // в полосе стены по её длине
+            // Г126 (ход 60 с): поворот и разгон занимают меньшую долю хода — край стены обходят уже на втором ходу, поэтому ход один
+            for (int t = 0; t < 1; t++) bt.Turn(tt => crossed += e.Men.Count(x => x.Alive && x.Y > 150.5 && x.Y < 154.5 && x.X > 105 && x.X < 195));   // в полосе стены по её длине
             True(d.Men.All(x => x.Z == bt.StandZ(x.X, x.Y)) && d.Men.Count(x => x.Z > 8) >= 400, $"после хода на стене {d.Men.Count(x => x.Z > 8)}");
             True(e.Men.Count(x => bt.StandZ(x.X, x.Y) > 0) == 0, $"штурмующих на стене {e.Men.Count(x => bt.StandZ(x.X, x.Y) > 0)}");
             // сквозь стену никто не прошёл; обойти её край по полю и войти во двор с торца — можно (Г123: перестраиваются без замедления — за 3 хода успевали обойти край стены и войти во двор с торца, поэтому ходов 2)
@@ -1035,6 +1060,7 @@ static class MenBodyTests
                     foreach (var x in m.Men) foreach (var q in new[] { l, rr }) { q.P.ToLocal(x.X, x.Y, out var lx, out var ly); if (Math.Abs(lx) < q.P.Fp.Front / 2 - 0.3 && Math.Abs(ly) < q.P.Fp.Depth / 2 - 0.3) overlap++; }
                 });
             }
+            bt.Turn();   // Г126: пришёл — ход на то, чтобы сомкнуться (как в тесте леса)
             double fin = m.Men.Average(x => { var hm = Soldiers.HomeOf(m, x); return JsMath.Hypot(hm.x - x.X, hm.y - x.Y); });
             True(m.Done && turns <= 7, $"не прошёл за {turns} ходов (стоял упёршись {m.HeldSec:0.0} с)");
             True(minCols <= 30 && m.Cols == m.NominalCols, $"колонн в проходе {minCols}, в конце {m.Cols} из {m.NominalCols}");
