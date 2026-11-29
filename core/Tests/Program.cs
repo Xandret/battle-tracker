@@ -470,6 +470,7 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("AVOID") == "1") Rules.Base.Men.HorseAvoid = true;
     if (Environment.GetEnvironmentVariable("OWNAVOID") == "1") Rules.Base.Men.OwnAvoid = true;
     if (Environment.GetEnvironmentVariable("SOFTMELEE") == "1") Rules.Base.Men.SoftOwnPushInMelee = true;
+    if (Environment.GetEnvironmentVariable("FOEFACE") != null) Rules.Base.Men.HorseFoeFaceDeg = double.Parse(Environment.GetEnvironmentVariable("FOEFACE"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("BRAKEALL") == "1") Rules.Base.Move.BrakeAll = true;
     if (Environment.GetEnvironmentVariable("NWALL") != null) Rules.Base.Men.NearWallM = double.Parse(Environment.GetEnvironmentVariable("NWALL"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("OBNARROW") == "1") Rules.Base.Men.OwnBrakeNarrow = true;

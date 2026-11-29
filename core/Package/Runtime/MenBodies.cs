@@ -366,7 +366,17 @@ namespace BattleCore
                     bool standing = !m.Fleeing && !s.Moving && far <= MR.StandShuffleM;
                     double want;
                     if (m.Fleeing) want = v > 0.5 ? MoveSim.HeadingOf(vx, vy) : man.Facing;
-                    else if (foe != null && foe.Alive) want = MoveSim.HeadingOf(foe.X - man.X, foe.Y - man.Y);
+                    else if (foe != null && foe.Alive)
+                    {
+                        want = MoveSim.HeadingOf(foe.X - man.X, foe.Y - man.Y);
+                        // Г144 (проба): конь в рубке не разворачивается к противнику поперёк своей колонны — не дальше HorseFoeFaceDeg от её
+                        // курса: длинное тело, крутясь на месте, задевало соседей по строю
+                        if (horse && MR.HorseFoeFaceDeg > 0)
+                        {
+                            double off = MoveSim.AngleDiff(s.Hd, want);
+                            if (Math.Abs(off) > MR.HorseFoeFaceDeg) want = MoveSim.Norm(s.Hd + Math.Sign(off) * MR.HorseFoeFaceDeg);
+                        }
+                    }
                     else if (waiting) want = man.Facing;   // ждёт своей очереди — стоит как стоял
                     else if (man.Vx * man.Vx + man.Vy * man.Vy > MR.FaceMoveMps * MR.FaceMoveMps && Math.Abs(MoveSim.AngleDiff(man.Facing, s.Hd)) > 20 && !(far > MR.FaceMoveM || v > MR.FaceMoveMps))
                     {

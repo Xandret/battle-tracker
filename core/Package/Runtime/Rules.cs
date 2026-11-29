@@ -319,6 +319,7 @@ namespace BattleCore
             public bool SoftOwnPush = true, SoftOwnPushInMelee = false, OwnAvoid = false; public double SoftPushMps = 0.5, SoftDeepM = 99;
             // правило сближения со своими (Г144): зазор OwnGapM, протискивание вплотную не быстрее OwnPassMps
             public double MeleeAccelK = 2;   // Г144, третий заход: предел разгона бойца в схватке — столько норм разгона (0 — без предела, как было до 29.11.2026); натиск (вламывающийся конь) — без предела
+            public double HorseFoeFaceDeg = 0;   // Г144 (проба): конь поворачивается к своему противнику не дальше стольких градусов от курса колонны (0 — как было, к противнику)
             public double FightLeadM = -1;   // Г144 (проба): якорь колонны, упёршейся во врага, впереди бойцов не дальше этого (−1 — как на марше, AnchorLeadM)
             public double PressWaitSec = 0, PressMinM = 0.01;   // Г144 (проба): упёрся — постой: столько секунд не давит туда, откуда оттолкнули (0 — выключено)
             // у непроходимого (ближе NearWallM: брод, проход в стене, угол дома) свои толкаются по-старому; OwnBrakeNarrow — и встают в очередь
