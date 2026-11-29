@@ -195,6 +195,7 @@ namespace BattleCore
         public sealed class MoveR
         {
             public double TurnSec = 60, Dt = 0.05;
+            public double FrameBlendK = 0.35;   // Г144: рамка, унесённая с линии пути поворотом вокруг фланга, возвращается на неё плавно — не быстрее этой доли пройденного
             // Г53: разгон и торможение, с — от места до полной скорости и обратно
             public double AccelInfantry = 1, AccelArcher = 1, AccelPike = 1.5, AccelCavalry = 3, AccelHorseArcher = 2;
             // Г52: поворот колесом — фланги идут во столько раз быстрее марша; кругом — каждый на месте

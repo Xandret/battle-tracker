@@ -147,6 +147,7 @@ namespace BattleCore
         public int SeekingN;                     // Г126: сколько бойцов идут на новое место (Reseat) — стоящий отряд при них не «одним телом»
         public bool CmdAway;                     // Г136: командир далеко от своего места — отряд не «одним телом» (ему надо пройти сквозь строй)
         public double CmdWaitSec;                // Г136: сколько секунд за ход отряд шёл вполсилы, пока командир вставал на место
+        public double OffX, OffY;                // Г144: смещение рамки от линии пути (после поворота вокруг фланга) — сходит на нет на ходу
         public bool Gallop;                      // Г126: последний разбег натиска — отряд идёт галопом (ставит Step)
         public bool ChargeReady;                 // Г90: натиск готов (ставит бой) — кони с разбега пешему врагу не уступают
         public double UnderFireUntil = double.NegativeInfinity;   // Г86: под стрелами до этого времени (ставит стрельба)
@@ -213,7 +214,7 @@ namespace BattleCore
         // Приказ: путь по карте направлений, режим марша (Г54). Цель — внутри карты; непроходимая — встаём рядом.
         public static void Give(Mover m, MoveOrder o, Geo geo, Rules r)
         {
-            m.Order = o; m.OnSpot = m.Done = false; m.Along = 0; m.Note = null; m.Track = null; m.Field = null; m.RouteField = null;
+            m.Order = o; m.OnSpot = m.Done = false; m.Along = 0; m.Note = null; m.Track = null; m.Field = null; m.RouteField = null; m.OffX = m.OffY = 0;
             m.NormCap = o.NormCap;
             double tx = o.X, ty = o.Y;
             if (geo != null) { tx = Math.Max(0, Math.Min(geo.W - 1e-6, tx)); ty = Math.Max(0, Math.Min(geo.H - 1e-6, ty)); }
@@ -290,7 +291,7 @@ namespace BattleCore
         // который уже достаёт до цели, путь не нужен, а карта направлений — дорогая
         public static void TurnInPlace(Mover m, MoveOrder o)
         {
-            m.Order = o; m.Note = null; m.Vs = 0; m.Along = 0;
+            m.Order = o; m.Note = null; m.Vs = 0; m.Along = 0; m.OffX = m.OffY = 0;
             m.Track = Track.Build(null, new List<(double x, double y)> { (m.P.X, m.P.Y) });
             m.OnSpot = true; m.Done = false;
         }
@@ -500,6 +501,9 @@ namespace BattleCore
                     double h = P.Facing * Math.PI / 180, px = P.X + Math.Sign(diff) * Math.Cos(h) * P.Fp.Front / 2, py = P.Y + Math.Sign(diff) * Math.Sin(h) * P.Fp.Front / 2;
                     double a = step * Math.PI / 180, cx = P.X - px, cy = P.Y - py;
                     P.X = px + cx * Math.Cos(a) - cy * Math.Sin(a); P.Y = py + cx * Math.Sin(a) + cy * Math.Cos(a);
+                    // Г144: поворот унёс рамку с линии пути — смещение запоминается и сходит на нет на ходу (раньше первый шаг марша
+                    // возвращал рамку на путь прыжком: линия в 125 м отскакивала на 6 м, и весь строй бежал за местами назад)
+                    var onTrack = m.Track.At(m.Along); m.OffX = P.X - onTrack.x; m.OffY = P.Y - onTrack.y;
                 }
                 P.Facing = Norm(P.Facing + step);
             }
@@ -573,7 +577,7 @@ namespace BattleCore
                     double s1 = m.Track.MetersAt(m.Along);
                     m.Spent += corner - m.Along; m.Along = corner; m.Vs = 0;
                     var c = m.Track.At(m.Along);
-                    P.X = c.x; P.Y = c.y;
+                    P.X = c.x + m.OffX; P.Y = c.y + m.OffY;
                     m.Moved += m.Track.MetersAt(m.Along) - s1;
                     DoneCheck(m);
                     return;
@@ -582,7 +586,13 @@ namespace BattleCore
             double s0 = m.Track.MetersAt(m.Along);
             m.Along += dc; m.Spent += dc;
             var p = m.Track.At(m.Along);
-            P.X = p.x; P.Y = p.y;
+            if (m.OffX != 0 || m.OffY != 0)
+            {
+                // смещение рамки от пути тает не быстрее FrameBlendK пройденного — рамка плавно выходит на путь
+                double ol = JsMath.Hypot(m.OffX, m.OffY), cut = M.FrameBlendK * (m.Track.MetersAt(m.Along) - s0);
+                if (ol <= cut) { m.OffX = 0; m.OffY = 0; } else { m.OffX *= (ol - cut) / ol; m.OffY *= (ol - cut) / ol; }
+            }
+            P.X = p.x + m.OffX; P.Y = p.y + m.OffY;
             m.Moved += m.Track.MetersAt(m.Along) - s0;
             if (m.Track.Cost - m.Along <= 1e-6) { m.Along = m.Track.Cost; m.OnSpot = true; m.Vs = 0; }
             else if (budget - dc <= 1e-9 && tau - dt > 1e-9) m.Vs = 0;   // норма кончилась раньше конца хода — стоит
@@ -1060,7 +1070,7 @@ namespace BattleCore
             var route = DF.Route(m.P.X, m.P.Y, m.TargetX, m.TargetY);
             var tr = route == null ? null : Track.Build(DF, route);
             if (tr == null) return;   // в обход не пройти — ждём дальше
-            m.RouteField = DF; m.Track = tr; m.Along = 0; m.OnSpot = false; m.Vs = 0;
+            m.RouteField = DF; m.Track = tr; m.Along = 0; m.OnSpot = false; m.Vs = 0; m.OffX = m.OffY = 0;
             m.IgnoreHoldBy = b.P.U.Id; m.Held = false; m.HoldLeft = 0;
             m.Detoured.Add(b.P.U.Name);
         }
