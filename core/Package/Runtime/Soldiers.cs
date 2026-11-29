@@ -193,7 +193,7 @@ namespace BattleCore
             var members = Enumerable.Range(0, nk).Select(_ => new List<Man>()).ToList();
             // сироты — в недобор только у пехоты и не в схватке: конь через строй к недобору идёт задом (Г94), а в схватке идущий
             // через строй выпадает из боя — потери стола падают (Г62, Г68); там — к ближайшей, как раньше
-            bool toLacking = r.Men.OrphansToLacking && !BattleMap.IsHorse(P.U) && !m.InMelee;
+            bool toLacking = r.Men.OrphansToLacking && (r.Men.OrphansSpread || !BattleMap.IsHorse(P.U) && !m.InMelee);
             foreach (var man in m.Men)
             {
                 if (man.Fig != null && idx.TryGetValue(man.Fig, out int k)) { members[k].Add(man); continue; }
@@ -208,7 +208,7 @@ namespace BattleCore
                     if (d < ad) { ad = d; any = q; }
                     int norm = Math.Max(1, BodiesOf(P.Figs[q].Men, m.BodyK));
                     if (r.Move.MenBodies && toLacking && members[q].Count < norm && d < ld) { ld = d; lack = q; }
-                    if (r.Move.MenBodies && members[q].Count >= 2 * norm) continue;
+                    if (r.Move.MenBodies && members[q].Count >= (r.Men.OrphansSpread ? norm + r.Men.OrphansOverN : 2 * norm)) continue;
                     if (d < bd) { bd = d; best = q; }
                 }
                 members[lack >= 0 ? lack : best >= 0 ? best : any].Add(man);
