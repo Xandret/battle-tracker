@@ -181,10 +181,18 @@ namespace BattleCore
                     // в начале охвата — прямая вдоль колонны (места бойцов не прыгают). Место бойца — точка следа на его глубине
                     if (r.Men.WrapTrail && s.Wrap && !m.Fleeing)
                     {
-                        double dep = s.TrailDepth > 0 ? s.TrailDepth : 8, hx0 = s.AX + s.Hs * dep / 2, hy0 = s.AY - s.Hc * dep / 2;   // голова: якорь + вперёд на полглубины
-                        if (s.TrailXs == null) { s.TrailXs = new List<double>(); s.TrailYs = new List<double>(); for (double q = dep + 4; q >= 0; q -= 0.5) { s.TrailXs.Add(hx0 - s.Hs * q); s.TrailYs.Add(hy0 + s.Hc * q); } }
+                        // голова колонны — как у прямой колонны, уже стоящей курсом WH: якорь + полглубины по WH. Якорь идёт к месту у
+                        // врага по прямой — голова идёт параллельно, без размаха при повороте оси колонны
+                        double dep = s.TrailDepth > 0 ? s.TrailDepth : 8, wh = s.WH * Math.PI / 180, hx0 = s.AX + Math.Sin(wh) * dep / 2, hy0 = s.AY - Math.Cos(wh) * dep / 2;
+                        if (s.TrailXs == null)
+                        {
+                            // начало следа — нынешняя колонна от хвоста к голове (по её курсу), потом — к новой голове
+                            s.TrailXs = new List<double>(); s.TrailYs = new List<double>();
+                            double ox = s.AX + s.Hs * dep / 2, oy = s.AY - s.Hc * dep / 2;
+                            for (double q = dep + 4; q >= 0; q -= 0.5) { s.TrailXs.Add(ox - s.Hs * q); s.TrailYs.Add(oy + s.Hc * q); }
+                        }
                         double lastX = s.TrailXs[s.TrailXs.Count - 1], lastY = s.TrailYs[s.TrailYs.Count - 1];
-                        if ((lastX - hx0) * (lastX - hx0) + (lastY - hy0) * (lastY - hy0) > 0.25) { s.TrailXs.Add(hx0); s.TrailYs.Add(hy0); if (s.TrailXs.Count > 120) { s.TrailXs.RemoveAt(0); s.TrailYs.RemoveAt(0); } }
+                        if ((lastX - hx0) * (lastX - hx0) + (lastY - hy0) * (lastY - hy0) > 0.25) { s.TrailXs.Add(hx0); s.TrailYs.Add(hy0); if (s.TrailXs.Count > 160) { s.TrailXs.RemoveAt(0); s.TrailYs.RemoveAt(0); } }
                         s.TrailHx = hx0; s.TrailHy = hy0;
                     }
                     else if (s.TrailXs != null) { s.TrailXs = null; s.TrailYs = null; }
@@ -282,7 +290,7 @@ namespace BattleCore
                     double hx = s.AX + lx * s.Hc - ly * s.Hs, hy = s.AY + lx * s.Hs + ly * s.Hc;
                     bool spot = man.SpotOn && !m.Fleeing && double.IsNaN(man.PostX);   // Г136: место вне строя — в осях отряда
                     if (spot) m.P.ToWorld(man.SpotX, man.SpotY, out hx, out hy);
-                    bool trailing = false;
+                    bool trailing = false; double trailPh = double.NaN;
                     if (!spot && s.TrailXs != null && s.Wrap && !m.Fleeing)
                     {
                         // точка следа головы на глубине бойца (ly — вглубь от середины колонны) и поперёк следа на lx
@@ -297,7 +305,9 @@ namespace BattleCore
                         }
                         if (tw > 1e-9) { px -= tx * tw; py -= ty * tw; }   // след короче колонны — дальше по прямой
                         hx = px - ty * lx; hy = py + tx * lx;   // вправо от хода: (−ty, tx)
-                        trailing = true;
+                        trailing = true; trailPh = MoveSim.HeadingOf(tx, ty) * Math.PI / 180;   // тело — вдоль следа
+                        // место — в осях колонны от якоря: по нему же считается, «где был бы якорь по бойцам» (RefX, RefY)
+                        { double ddx = hx - s.AX, ddy = hy - s.AY; lx = ddx * s.Hc + ddy * s.Hs; ly = -ddx * s.Hs + ddy * s.Hc; }
                     }
                     // Б5: место в непроходимом (хвост колонны в доме, в воде) — ближайшая точка ближайшей проходимой клетки: боец не лезет
                     // в стену и не стоит в доме, куда его поставили
@@ -434,7 +444,7 @@ namespace BattleCore
                     tMan[c] = man; tMi[c] = mi; tM[c] = m; tLx[c] = lx; tLy[c] = ly; tRigid[c] = rigid; if (rigid) RigidMen++;
                     // капсула коня для толкотни лежит вдоль колонны (бегущего — по курсу): развернуть разом длинные тела в плотном
                     // строю — значит раскидать соседей; курс тела (Г94) — для хода и рисунка
-                    double ph = m.Fleeing || inForest || horse && (M.HorseBodyOwnCourse || M.HorseBodyOwnCourseInMelee && m.FightsHorse && (man.Foe != null || s.Fighting)) ? fh : s.Hd * Math.PI / 180;   // Б5: в лесу — по своему курсу: иначе конь не повернётся между стволами
+                    double ph = !double.IsNaN(trailPh) ? trailPh : m.Fleeing || inForest || horse && (M.HorseBodyOwnCourse || M.HorseBodyOwnCourseInMelee && m.FightsHorse && (man.Foe != null || s.Fighting)) ? fh : s.Hd * Math.PI / 180;   // Б5: в лесу — по своему курсу: иначе конь не повернётся между стволами
                     // графика 14.10.2026 (рывок вбок в миг сшибки, 0.3.15): капсула коня — по колонне или по своему курсу (в рубке с конницей,
                     // в лесу); переключалась разом у сотен коней — рисуемый по ней конь «прыгал» на 45–90°. Теперь доворачивается к нужной
                     // не быстрее поворота тела (Men.BodyAxisTurnDegPerSec)
@@ -804,7 +814,7 @@ namespace BattleCore
                 man.X = tX[i]; man.Y = tY[i];
                 man.LastVx = (man.X - tX0[i]) / dt; man.LastVy = (man.Y - tY0[i]) / dt;   // Г118
                 if (MR.SoftThaw && (tSx[i] != 0 || tSy[i] != 0)) man.Thaw = true;   // Г144: мягко толкнули — на следующем шаге не застывает «одним телом» внахлёст
-                man.LastFlag = tFlag[i]; man.LastBlocked = tBlocked[i]; man.LastPush = (byte)((tFlag[i] & 4) == 0 ? 0 : tPushOther[i] ? 2 : 1);
+                man.LastFlag = tFlag[i]; man.LastBlocked = tBlocked[i]; man.LastPush = (byte)((tFlag[i] & 4) == 0 ? 0 : tPushOther[i] ? 2 : 1); man.LastPushBy = man.PushBy; man.PushBy = 0;
                 if (MR.PressWaitSec > 0 && (tFlag[i] & 4) != 0 && (tFlag[i] & 16) == 0)
                 {
                     double bl = JsMath.Hypot(tPx[i], tPy[i]);
@@ -1046,7 +1056,8 @@ namespace BattleCore
             }
             // Г144: свои и союзники вне боя толкаются мягко
             // (только свои по отряду: стоящий союзник уступает идущему целиком, Г111 п.2; глубже SoftDeepM — разводится сразу, чтобы тела не входили друг в друга)
-            double softCap = tMR.SoftOwnPush && rel == Rel.Same && tMan[i].Foe == null && tMan[j].Foe == null && (tMR.SoftOwnPushInMelee || !tM[i].InMelee && !tM[j].InMelee || tMR.SoftWrapPush && (tMan[i].Fig.Wrap || tMan[j].Fig.Wrap || tMan[i].Fig.Returning || tMan[j].Fig.Returning)) && !tM[i].Fleeing && !tM[j].Fleeing && ((tFlag[i] | tFlag[j]) & 16) == 0
+            double softCap = tMR.SoftOwnPush && rel == Rel.Same && tMan[i].Foe == null && tMan[j].Foe == null && (tMR.SoftOwnPushInMelee || !tM[i].InMelee && !tM[j].InMelee || tMR.SoftWrapPush && (tMan[i].Fig.Wrap || tMan[j].Fig.Wrap || tMan[i].Fig.Returning || tMan[j].Fig.Returning)
+                    || tMR.SoftWrapBoth && tMan[i].Fig != tMan[j].Fig && (tMan[i].Fig.Wrap || tMan[i].Fig.Returning) && (tMan[j].Fig.Wrap || tMan[j].Fig.Returning)) && !tM[i].Fleeing && !tM[j].Fleeing && ((tFlag[i] | tFlag[j]) & 16) == 0
                 && !(tMR.NearWallM > 0 && (NearWall(i) || NearWall(j)))   // в узком месте (брод, проход, у стены) — по-старому: иначе кони сбивались в одну точку
                 ? tMR.SoftPushMps * dt + Math.Max(0, pen - tMR.SoftDeepM) : double.NaN;
             double dix = nx * pen * wa, diy = ny * pen * wa, djx = -nx * pen * (1 - wa), djy = -ny * pen * (1 - wa);
@@ -1055,7 +1066,14 @@ namespace BattleCore
             if (solid && tMR.EnemyStopBack) { Back(i, ref dix, ref diy); Back(j, ref djx, ref djy); }
             Push(i, dix, diy, rel != Rel.Same ? j : -1, rel == Rel.Enemy, capI, softCap);
             Push(j, djx, djy, rel != Rel.Same ? i : -1, rel == Rel.Enemy, capJ, softCap);
-            if (rel == Rel.Same) { tSamePush[i] = true; tSamePush[j] = true; }
+            if (rel == Rel.Same)
+            {
+                tSamePush[i] = true; tSamePush[j] = true;
+                // для мерила: кто из своих толкнул — сосед по колонне (1), другая колонна в охвате (2), колонна в строю (3)
+                var fi = tMan[i].Fig; var fj = tMan[j].Fig;
+                byte ci = (byte)(fi == fj ? 1 : fj.Wrap || fj.Returning ? 2 : 3), cj = (byte)(fi == fj ? 1 : fi.Wrap || fi.Returning ? 2 : 3);
+                if (ci > tMan[i].PushBy) tMan[i].PushBy = ci; if (cj > tMan[j].PushBy) tMan[j].PushBy = cj;
+            }
         }
 
         // Г90: конь j в натиске сбил пешего i — лежит DownSecMin…DownSecMax с (свой ритм по хешу), конь теряет ChargeLoss хода

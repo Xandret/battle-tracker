@@ -1314,10 +1314,12 @@ namespace BattleCore
         // к нему идёт и пока бьётся; мест не хватило — встаёт второй линией за своим. Кому охватывать нечего —
         // идут на свои места в строю.
         double WrapReach(Mover m) => m.P.Fp.Front;
+        readonly HashSet<Mover> wrapFrontOnly = new HashSet<Mover>();   // Г144: отряды, чьи одиночные колонны берут место только на той стороне врага, где уже стоят
         void Envelop()
         {
             if (R.Men.WrapOff) return;   // проба Г144: без охвата — сколько дрожи в рубке даёт он
             var was = new HashSet<FigState>(Movers.SelectMany(m => m.Figs).Where(s => s.Wrap));
+            wrapFrontOnly.Clear();
             // колонны каждого отряда в схватке: обернувшиеся, что уже бьются, держат место у врага (kept),
             // свободные (не бьются) — к ближайшему из врагов (free)
             var plan = new Dictionary<(Mover x, Mover y), (List<List<int>> kept, List<List<int>> free)>();
@@ -1341,6 +1343,86 @@ namespace BattleCore
                 var engaged = colFoe.TryGetValue(x, out var cf) ? cf : new Dictionary<int, (Mover foe, double d)>();
                 // огибают только того, кто перед фронтом: атакованный во фланг или в тыл сам не поворачивается (Г63)
                 var ahead = foes.Where(q => Alive(q) && Math.Abs(MoveSim.AngleDiff(x.P.Facing, MoveSim.HeadingOf(q.P.X - x.P.X, q.P.Y - x.P.Y))) <= R.Sectors.FrontMax).ToList();
+                // Г144, охват крылом (Men.WrapWind): колонны, свисающие за фланг врага, заходят ему во фланг и в тыл не поодиночке (каждая
+                // сама поворачивалась на месте — длинные тела соседних колонн проходили друг сквозь друга), а целым крылом, как дверь
+                // на петле: продолжение фронта за углом строя врага поворачивается вокруг угла, пока не ляжет вдоль фланга; что длиннее
+                // фланга — дальше вокруг заднего угла, вдоль тыла, и так до дальнего фланга. Соседние колонны при этом не меняют
+                // взаимного положения. Угол — WindPhi (рад, растёт не быстрее хода крайней колонны в охвате)
+                Dictionary<int, double> inner = null;   // колонны против стороны врага: где они вдоль неё (оси стороны)
+                Dictionary<int, (double r, int sg)> wind = null; Mover wy = null; int wside = 0; double wT = 0, wN = 0, wOff = 0;
+                if (R.Men.WrapWind && MenMode && ahead.Count > 0)
+                {
+                    wy = ahead.OrderBy(q => JsMath.Hypot(q.P.X - x.P.X, q.P.Y - x.P.Y)).First();
+                    var WQ = wy.P; double wF = WQ.Fp.Front / 2, wD = WQ.Fp.Depth / 2;
+                    WQ.ToLocal(x.P.X, x.P.Y, out var ux, out var uy);
+                    wside = uy < -wD ? 0 : uy > wD ? 1 : ux < 0 ? 2 : 3;
+                    wT = wside < 2 ? wF : wD; wN = wside < 2 ? wD : wF;
+                    var fxm = R.Map.Formation.TryGetValue(x.P.U.Type, out var fxx) ? fxx : R.Map.Formation["infantry"];
+                    double fD = x.P.Figs.Max(q => q.Depth), fW = x.P.Figs.Max(q => q.Width);
+                    wOff = fD / 2 - fxm.RankDepth / 2 - Soldiers.BodyHalf(x, R, 1) + R.Men.BodyShare * Math.Min(fxm.PerMan, fxm.RankDepth) + R.Men.ReachM / 2;
+                    if (x.WindFoe != wy.P.U.Id || x.WindSide != wside) { x.WindFoe = wy.P.U.Id; x.WindSide = wside; x.WindPhiP = x.WindPhiN = 0; }
+                    wind = new Dictionary<int, (double r, int sg)>(); inner = new Dictionary<int, double>();
+                    double maxP = 0, maxN = 0;
+                    foreach (var g in Enumerable.Range(0, x.P.Figs.Count).GroupBy(k => x.P.Figs[k].File))
+                    {
+                        var f0 = x.P.Figs[g.First()];
+                        x.P.ToWorld(f0.X, f0.Y, out var fwx, out var fwy); WQ.ToLocal(fwx, fwy, out var qlx, out var qly);
+                        double a = wside == 0 ? qlx : wside == 1 ? -qlx : wside == 2 ? -qly : qly;   // вдоль стороны врага, с которой бьётся отряд
+                        double rr = Math.Abs(a) - wT;
+                        if (rr < fW / 2) { inner[g.Key] = a; continue; }   // против фронта врага — в линии
+                        int sg = a > 0 ? 1 : -1;
+                        wind[g.Key] = (rr, sg);
+                        if (sg > 0) maxP = Math.Max(maxP, rr); else maxN = Math.Max(maxN, rr);
+                    }
+                    // угол растёт так, чтобы самая дальняя на вращающемся луче колонна шла не быстрее хода в охват
+                    double vW = Math.Min(BattleMap.IsHorse(x.P.U) ? R.Men.WrapFightHorseMps : R.Men.WrapFightFootMps, MoveSim.TopSpeed(x.P.U, R)) * R.Men.WrapWindSpeedK, dtW = ContactEverySec;
+                    double[] L = { 0, 2 * wN, 2 * wT, 2 * wN };
+                    double Adv(double phi, double maxR)
+                    {
+                        if (maxR <= 0) return 0;
+                        int kk = Math.Min(2, (int)(phi / (Math.PI / 2))); double sk = 0; for (int q = 1; q <= kk; q++) sk += L[q];
+                        double rad = maxR - sk;
+                        if (rad <= 0) return phi;   // всё крыло уже лежит вдоль пройденных сторон
+                        return Math.Min(3 * Math.PI / 2, phi + vW * dtW / Math.Max(rad, 4));
+                    }
+                    x.WindPhiP = Adv(x.WindPhiP, maxP); x.WindPhiN = Adv(x.WindPhiN, maxN);
+                    if (wind.Count == 0) wind = null;
+                }
+                else { x.WindFoe = 0; x.WindPhiP = x.WindPhiN = 0; }
+                // место колонны крыла: r — на сколько она свисает за угол, sg — с какого конца стороны
+                void WindPlace(List<int> col, double r0, int sg)
+                {
+                    var WQ = wy.P; double phi = sg > 0 ? x.WindPhiP : x.WindPhiN;
+                    double[] L = { 0, 2 * wN, 2 * wT, 2 * wN };
+                    int kk = Math.Min(2, (int)(phi / (Math.PI / 2))); double ph = phi - kk * Math.PI / 2;
+                    (double x, double y) Rot(double vx, double vy, double al) => (vx * Math.Cos(al) - vy * Math.Sin(al), vx * Math.Sin(al) + vy * Math.Cos(al));
+                    double cx = sg * wT, cy = -wN, sAcc = 0, px = 0, py = 0, nx = 0, ny = -1; bool done = false;
+                    for (int q = 1; q <= kk && !done; q++)
+                    {
+                        var d = Rot(sg, 0, sg * q * Math.PI / 2); var nn = Rot(0, -1, sg * q * Math.PI / 2);
+                        if (r0 <= sAcc + L[q]) { px = cx + d.x * (r0 - sAcc); py = cy + d.y * (r0 - sAcc); nx = nn.x; ny = nn.y; done = true; break; }
+                        cx += d.x * L[q]; cy += d.y * L[q]; sAcc += L[q];
+                    }
+                    if (!done)
+                    {
+                        double al = sg * (kk * Math.PI / 2 + ph); var d = Rot(sg, 0, al); var nn = Rot(0, -1, al);
+                        px = cx + d.x * (r0 - sAcc); py = cy + d.y * (r0 - sAcc); nx = nn.x; ny = nn.y;
+                    }
+                    px += nx * wOff; py += ny * wOff;   // середина колонны — снаружи от края врага на полглубины с касанием (как у мест охвата)
+                    // из осей стороны — в оси врага
+                    (double x, double y) Loc(double a, double b) => wside == 0 ? (a, b) : wside == 1 ? (-a, -b) : wside == 2 ? (b, -a) : (-b, a);
+                    var pl = Loc(px, py); var nl = Loc(nx, ny);
+                    WQ.ToWorld(pl.x, pl.y, out var wx, out var wyy); WQ.ToWorld(pl.x - nl.x, pl.y - nl.y, out var ix, out var iy);
+                    double face = MoveSim.HeadingOf(ix - wx, iy - wyy);
+                    foreach (int k in col)
+                    {
+                        var s = x.Figs[k];
+                        if (s.WFoe != wy) s.WSeekMan = null;
+                        s.Wrap = true; s.WFoe = wy; s.WSlotX = pl.x; s.WSlotY = pl.y; s.WNx = nl.x; s.WNy = nl.y; s.WBehind = 0;
+                        if (SeekHolds(s)) continue;   // сама держится за выбранного бойца врага — место у рамки её не перебивает
+                        s.WX = wx; s.WY = wyy; s.WH = MoveSim.Norm(face);
+                    }
+                }
                 // Г144: в охват идут только колонны с края строя — сплошной ряд не бьющихся колонн от фланга до первой, что бьётся в линии.
                 // Свободные колонны в середине строя стоят на местах: раньше они шли к флангу вдоль фронта сквозь свои ряды, их
                 // расталкивали соседи (97 % «коней вбок» в рубке)
@@ -1367,6 +1449,7 @@ namespace BattleCore
                 {
                     var col = g.ToList();
                     var head = x.Figs[col[0]];
+                    if (wind != null && wind.TryGetValue(g.Key, out var wr)) { WindPlace(col, wr.r, wr.sg); continue; }
                     if (engaged.ContainsKey(g.Key))
                     {
                         if (col.Any(k => x.Figs[k].Wrap) && head.WFoe != null && foes.Contains(head.WFoe))
@@ -1380,6 +1463,24 @@ namespace BattleCore
                     }
                     foreach (int k in col) x.Figs[k].Wrap = false;
                     if (ahead.Count == 0 || edge != null && !edge.Contains(g.Key)) { foreach (int k in col) x.Figs[k].WFoe = null; continue; }
+                    // охват крылом: колонна против фронта врага, что не бьётся, подступает к его фронту, но вокруг поодиночке не идёт (WrapWindOnly)
+                    if (wy != null && R.Men.WrapWindOnly && inner != null && inner.TryGetValue(g.Key, out var ia))
+                    {
+                        // прямо вперёд, к стороне врага напротив себя: без перебора мест вдоль фронта (соседи менялись местами и толкались)
+                        var WQ2 = wy.P; double ipx = ia, ipy = -wN - wOff;
+                        var il = wside == 0 ? (ipx, ipy) : wside == 1 ? (-ipx, -ipy) : wside == 2 ? (ipy, -ipx) : (-ipy, ipx);
+                        var inn = wside == 0 ? (0.0, -1.0) : wside == 1 ? (0.0, 1.0) : wside == 2 ? (-1.0, 0.0) : (1.0, 0.0);
+                        WQ2.ToWorld(il.Item1, il.Item2, out var iwx, out var iwy); WQ2.ToWorld(il.Item1 - inn.Item1, il.Item2 - inn.Item2, out var iix, out var iiy);
+                        foreach (int k in col)
+                        {
+                            var s = x.Figs[k];
+                            if (s.WFoe != wy) s.WSeekMan = null;
+                            s.Wrap = true; s.WFoe = wy; s.WSlotX = il.Item1; s.WSlotY = il.Item2; s.WNx = inn.Item1; s.WNy = inn.Item2; s.WBehind = 0;
+                            if (SeekHolds(s)) continue;
+                            s.WX = iwx; s.WY = iwy; s.WH = MoveSim.Norm(MoveSim.HeadingOf(iix - iwx, iiy - iwy));
+                        }
+                        continue;
+                    }
                     if (wave > 0 && !was.Contains(head))
                     {
                         if (inTransit >= wave) { foreach (int k in col) x.Figs[k].WFoe = null; continue; }   // ждёт своей очереди
@@ -1544,8 +1645,10 @@ namespace BattleCore
                 if (!had) Q.ToLocal(head.X, head.Y, out lx, out ly);
                 Q.ToLocal(MenMode ? head.AX : head.X, MenMode ? head.AY : head.Y, out var hx, out var hy);   // где голова колонны (якорь; середина бойцов растянутой колонны врёт)
                 int forbid = R.Men.WrapNoOppositeEdge ? Opposite(EdgeOf(hx, hy)) : -1;
-                int si = Nearest(free.Where(i => EdgeOfSlot(i) != forbid), lx, ly);
+                bool sameEdge = wrapFrontOnly.Contains(x); int myEdge = EdgeOf(hx, hy);
+                int si = Nearest(free.Where(i => EdgeOfSlot(i) != forbid && (!sameEdge || EdgeOfSlot(i) == myEdge)), lx, ly);
                 if (si >= 0) { free.Remove(si); Take(col, si, 0, true); }
+                else if (sameEdge) foreach (int k in col) x.Figs[k].WFoe = null;   // на своей стороне мест нет — стоит в линии
                 else if (had || R.Men.WrapNoOppositeEdge) Take(col, Nearest(Enumerable.Range(0, slots.Count).Where(i => EdgeOfSlot(i) != forbid), lx, ly), col.Count, true);   // мест нет — второй линией за своим
                 else foreach (int k in col) x.Figs[k].WFoe = null;
             }
