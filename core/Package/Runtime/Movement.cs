@@ -35,6 +35,9 @@ namespace BattleCore
 
     // Фигурка в мире: где и как быстро, м и м/с. Dvx, Dvy, Vmax — куда хочет на этом шаге (после взгляда вперёд);
     // BlockedBy — номер чужого отряда, которому пришлось уступить на этом шаге (0 — никому)
+    // Г123: постройка внутри фронта на пути отряда — от Q0 до Q1 метров пути, поперёк от A до B (оси пути); строй делится в C и
+    // расступается на L влево и R вправо; Pad — отступ у углов вдоль пути; Ok — обходится дугами (внутри фронта, сбоку есть место)
+    public sealed class SplitObstacle { public double Q0, Q1, A, B, C, L, R, Pad, RampL, RampR; public bool Ok; }
     public sealed class FigState
     {
         public int Id;   // постоянный номер тела в отряде: место в строю (индекс) меняется — обмены, потери, — а тело то же
@@ -54,6 +57,8 @@ namespace BattleCore
         public bool Wrap; public double WX, WY, WH;
         public bool Morph; public double MTX, MTY;
         public bool Split; public double BaseX;
+        public double ArcX;   // сдвиг якоря колонны на дуге (по середине колонны); бойцы — относительно него
+        public double SX, SY;   // Г123, дуги: место колонны в осях строя на этом шаге (ставит SplitArcs) — по нему и по месту бойца в колонне считается сдвиг дуги
         public double MV;   // Г123: ход места к новому (м/с) — разгоняется и тормозит, как отряд, иначе якорь не поспевает и колонна дёргается   // Г123: строй расступился перед постройкой — колонна сдвинута от своего места BaseX (оси строя)   // Г123: место колонны едет к новому (MTX, MTY в осях строя) — сужение и расширение без перескока
         // место у врага WFoe (в его системе), которое колонна заняла, — держится за ним, пока оно свободно
         public Mover WFoe; public double WSlotX, WSlotY, WNx, WNy; public int WBehind;
@@ -129,7 +134,12 @@ namespace BattleCore
         public int ShotDown;                     // выбыло от стрел с последней раскладки — их место известно точно (Г67)
         public int StruckDown;                   // Б2: пало от ударов бойцов с последней раскладки — тоже уже не стоят (Г83)
         public bool FightsHorse;                 // Алекс 13.10.2026: в схватке с конницей (ставит бой) — капсула коня по его курсу (HorseBodyOwnCourseInMelee)
+        // Г123, дуги: постройки внутри фронта на пути (найдены один раз на путь) — где делится строй и на сколько расступается
+        public bool ArcOn, ArcWas; public double ArcS;   // дуги включены (строй во весь фронт) и где отряд на пути, м
+        public List<SplitObstacle> SplitObs; public Track SplitTrack; public double SplitLen, SplitHalf; public int SplitAge;
         public bool Splitting; public double SplitC, SplitL, SplitR;   // Г123: строй расступается — где делится (оси строя) и на сколько влево и вправо
+        public int SeekingN;                     // Г126: сколько бойцов идут на новое место (Reseat) — стоящий отряд при них не «одним телом»
+        public bool Gallop;                      // Г126: последний разбег натиска — отряд идёт галопом (ставит Step)
         public bool ChargeReady;                 // Г90: натиск готов (ставит бой) — кони с разбега пешему врагу не уступают
         public double UnderFireUntil = double.NegativeInfinity;   // Г86: под стрелами до этого времени (ставит стрельба)
         public double Now;                       // часы боя на этом шаге (ставит бой) — для рисунка: когда сбит с ног
@@ -174,6 +184,13 @@ namespace BattleCore
         public static double TopSpeed(Unit u, Rules r) => BattleMap.UnitSpeed(u, r) / (r.Move.TurnSec - AccelSec(u, r));
         // норма хода отряда с учётом темпа группы (NormCap приказа): конница в одной группе с пехотой идёт её нормой
         public static double NormOf(Mover m, Rules r) { double n = BattleMap.UnitSpeed(m.P.U, r); return double.IsNaN(m.NormCap) || m.NormCap <= 0 ? n : Math.Min(n, m.NormCap); }
+        // Г126: наибольшая скорость бойца отряда, м/с — норма отряда, а если она ниже — запас на догон своего места: конь — кентер,
+        // пеший — бег; в последнем разбеге натиска (Gallop) — галоп. Отсюда же пределы мерила гладкости (Г118)
+        public static double BodyTop(Mover m, Rules r)
+        {
+            var G = r.Gait; bool horse = BattleMap.IsHorse(m.P.U);
+            return Math.Max(TopSpeed(m.P.U, r), horse ? (m.Gallop ? G.HorseGallop : G.HorseCanter) : G.FootRun);
+        }
         public static double TopSpeedOf(Mover m, Rules r) => NormOf(m, r) / (r.Move.TurnSec - AccelSec(m.P.U, r));
         // Поворот колесом (Г52), °/с: фланг (полфронта от центра) идёт в WheelK раз быстрее марша по полю
         public static double WheelRate(Mover m, Rules r)
@@ -323,11 +340,15 @@ namespace BattleCore
             var prev = new List<(double x, double y)[]>();
             foreach (var m in ms) m.NarrowSince += M.Dt;
             MorphOn = M.MenBodies && M.SlotMorphK > 0; MorphHorse = M.SlotMorphHorse; TrailOn = M.MenBodies && M.TrailColumns;
+            foreach (var m in ms)   // Г126: галоп — конница с готовым натиском на последнем разбеге к цели
+                m.Gallop = r.Gait.ChargeGallop && m.ChargeReady && !m.Fleeing && m.Order != null && m.Order.Kind == OrderKind.Attack && BattleMap.IsHorse(m.P.U) && NearTarget(m, ms, r.Gait.GallopRunM);
             if (k % narrowEvery == 0) foreach (var m in ms) if (m.Track != null) Narrow(m, ms, r);   // узости впереди (Г59); Б5 — и проходы между своими
             foreach (var m in ms)
             {
                 prev.Add(Slots(m));
                 if (m.Order != null && m.Track != null && !m.Done && !m.Fleeing) Lead(m, t, M.Dt, r);
+                if (m.ArcOn && m.Track != null) m.ArcS = m.Track.MetersAt(m.Along);
+                if (m.ArcOn || m.ArcWas) { m.ArcWas = m.ArcOn; foreach (var st in m.Figs) st.ArcX = m.ArcOn && !st.Wrap ? ArcOffset(m, st, 0, 0) : 0; }   // Г123, дуги: положение на пути — каждый шаг (узости смотрятся реже), иначе места на дуге шли бы ступеньками
                 if (M.MenBodies && M.SlotMorphK > 0) MorphSlots(m, M.Dt, r);
                 m.Steps++;
             }
@@ -395,7 +416,7 @@ namespace BattleCore
         public static void SlotWorld(Mover m, int k, out double x, out double y)
         {
             var P = m.P; var f = P.Figs[k];
-            if (!Trailing(m) || k >= m.Figs.Count || m.Figs[k].Wrap || m.Figs[k].Turned) { P.ToWorld(f.X, f.Y, out x, out y); return; }
+            if (!Trailing(m) || k >= m.Figs.Count || m.Figs[k].Wrap || m.Figs[k].Turned) { P.ToWorld(f.X + (k < m.Figs.Count ? m.Figs[k].ArcX : 0), f.Y, out x, out y); return; }   // Г123, дуги: якорь колонны тоже обходит постройку (иначе упирался в стену)
             TrailAt(m, f.X, f.Y, out x, out y, out _);
         }
         static void TrailAt(Mover m, double lx, double ly, out double x, out double y, out double hd)
@@ -435,6 +456,7 @@ namespace BattleCore
             if (m.Held) { m.Vs = 0; m.HeldSec += dt; return; }
             double norm = NormOf(m, r), ta = AccelSec(u, r);
             double top = norm / (M.TurnSec - ta), acc = top / ta;
+            if (m.Gallop) { top = Math.Max(top, r.Gait.HorseGallop); acc = Math.Max(acc, r.Gait.HorseGallop / r.Gait.GallopAccelSec); }   // Г126: последний разбег натиска — галопом
             double budget = norm - m.Spent, tau = M.TurnSec - t;   // осталось нормы и времени в этом ходу
             double left = m.Track.Cost - m.Along;                  // осталось нормы до цели
 
@@ -483,7 +505,7 @@ namespace BattleCore
                 if (omega > 0 && M.TurnSlowK > 0) cap = Math.Min(cap, Math.Max(top * M.TurnMinShare, top * M.TurnSlowK - omega * P.Fp.Front / 2));   // Г118: доворот на ходу — внешний фланг (центр + ω × полфронта) не быстрее нормы
                 target = left <= budget + 1e-9
                     ? Math.Min(cap, Math.Sqrt(2 * acc * left))           // дойдёт в этом ходу — тормозит к цели
-                    : Math.Min(cap, budget / Math.Max(tau, dt));         // не дойдёт — тратит ровно норму к концу хода
+                    : m.Gallop ? cap : Math.Min(cap, budget / Math.Max(tau, dt));         // не дойдёт — тратит ровно норму к концу хода (галопом — сколько хватит нормы)
                 // излом пути впереди круче MarchAlignDeg — тормозит к нему, чтобы там довернуть
                 if (!m.Side && leg + 1 < m.Track.Points.Count - 1
                     && Math.Abs(AngleDiff(LegHeading(m.Track, leg), LegHeading(m.Track, leg + 1))) > M.MarchAlignDeg)
@@ -630,7 +652,7 @@ namespace BattleCore
         {
             if (m.Fleeing) { FleeDesire(m, r); return; }
             var M = r.Move; var P = m.P; var u = P.U;
-            double vmax0 = M.FigureCatchUp * TopSpeed(u, r);
+            double vmax0 = Math.Max(M.FigureCatchUp * TopSpeed(u, r), BodyTop(m, r));   // Г126: колонна догоняет место кентером (бегом), в натиске — галопом
             var F = m.Field; bool mb = M.MenBodies;
             for (int k = 0; k < P.Figs.Count; k++)
             {
@@ -770,7 +792,7 @@ namespace BattleCore
         static void Narrow(Mover m, IList<Mover> ms, Rules r)
         {
             var F = m.Field; var T = m.Track; var M = r.Move; var P = m.P;
-            if (F == null || T == null || T.Pieces.Count == 0 || P.Figs.Count == 0 || Formation.IsRing(m.P.U)) return;   // каре и круг рядов не сужают (Г106)
+            if (F == null || T == null || T.Pieces.Count == 0 || P.Figs.Count == 0 || Formation.IsRing(m.P.U)) { m.ArcOn = false; return; }   // каре и круг рядов не сужают (Г106)
             int n = P.Figs.Count;
             double fw = P.Figs.Max(f => f.Width), fd = P.Figs.Max(f => f.Depth);
             friendsNear ??= new List<Mover>(); friendsNear.Clear();
@@ -847,6 +869,8 @@ namespace BattleCore
         // когда из окна вышел последний боец, — обратно на свои места. Сбоку нет места — как было (каждая колонна обходит сама)
         static void SplitAround(Mover m, bool ok, double s, double tail, Rules r)
         {
+            if (r.Move.SplitArcs) { SplitArcs(m, ok, s, tail, r); return; }
+            m.ArcOn = false;
             var F = m.Field; var T = m.Track; var M = r.Move; var P = m.P;
             double half = m.NominalFp.Front / 2, fw = P.Figs.Max(f => f.Width);
             double a = double.PositiveInfinity, b = double.NegativeInfinity;
@@ -889,6 +913,75 @@ namespace BattleCore
                 if (Math.Abs(tx - cur) > 0.5) { st.MTY = st.Morph ? st.MTY : f.Y; st.MTX = tx; st.Morph = true; }
                 st.Split = split;
             }
+        }
+
+        // Г123 (Г135, шаг 0): обход постройки согласованными дугами. Сдвиг места — не по времени на всю половину строя разом, а по
+        // положению места вдоль пути: каждая шеренга отходит в сторону за SplitRampK × сдвиг / SlotMorphK метров до постройки, идёт
+        // мимо со сдвигом и за ней возвращается — бойцы колонны идут след в след по одной дуге, колонны — параллельными дугами
+        // с прежними промежутками. Постройки на пути ищутся один раз на путь (и раз в SplitRescan вызовов — карта меняется редко)
+        static void SplitArcs(Mover m, bool ok, double s, double tail, Rules r)
+        {
+            var F = m.Field; var T = m.Track; var M = r.Move; var P = m.P;
+            double half = m.NominalFp.Front / 2, fw = P.Figs.Max(f => f.Width), fd = P.Figs.Max(f => f.Depth);
+            if (m.SplitObs == null || m.SplitTrack != T || m.SplitLen != T.Length || m.SplitHalf != half || ++m.SplitAge > M.SplitRescan)
+            {
+                var list = new List<SplitObstacle>(); SplitObstacle cur = null;
+                for (double q = 0; q <= T.Length + 1e-9; q += 2.5)
+                {
+                    var (x, y, dx, dy) = T.AtMeters(Math.Min(q, T.Length));
+                    double a = double.PositiveInfinity, b = double.NegativeInfinity;
+                    for (double u = -half; u <= half + 1e-9; u += 0.5)
+                        if (!Free(F, x - dy * u, y + dx * u)) { if (u < a) a = u; if (u > b) b = u; }
+                    if (a > b) continue;
+                    if (cur == null || q - cur.Q1 > M.SplitJoinM) { cur = new SplitObstacle { Q0 = q, A = a, B = b }; list.Add(cur); }
+                    cur.Q1 = q; cur.A = Math.Min(cur.A, a); cur.B = Math.Max(cur.B, b);
+                }
+                foreach (var o in list)
+                {
+                    // внутри фронта (края сужает Narrow), не шире 2 × SplitMaxM, и сбоку на всём обходе есть место под раздавшийся строй
+                    o.Ok = o.A > -half + fw && o.B < half - fw && o.B - o.A <= 2 * M.SplitMaxM;
+                    if (!o.Ok) continue;
+                    double a = o.A - M.SplitMarginM - fw / 2, b = o.B + M.SplitMarginM + fw / 2;
+                    o.C = (a + b) / 2; o.L = o.C - a; o.R = b - o.C;
+                    o.Pad = fd / 2 + M.SplitMarginM; o.RampL = M.SplitRampK * o.L / M.SlotMorphK; o.RampR = M.SplitRampK * o.R / M.SlotMorphK;
+                    double ramp = M.SplitRampK * Math.Max(o.L, o.R) / M.SlotMorphK;
+                    for (double q = Math.Max(0, Math.Floor((o.Q0 - o.Pad - ramp) / 2.5) * 2.5); o.Ok && q <= Math.Min(T.Length, o.Q1 + o.Pad + ramp) + 1e-9; q += 2.5)
+                    {
+                        var (x, y, dx, dy) = T.AtMeters(Math.Min(q, T.Length));
+                        for (double u = half; o.Ok && u <= half + Math.Max(o.L, o.R) + M.SplitMarginM + 1e-9; u += 0.5)
+                            if ((u <= half + o.L + M.SplitMarginM && !Free(F, x + dy * u, y - dx * u)) || (u <= half + o.R + M.SplitMarginM && !Free(F, x - dy * u, y + dx * u))) o.Ok = false;
+                    }
+                }
+                m.SplitObs = list; m.SplitTrack = T; m.SplitLen = T.Length; m.SplitHalf = half; m.SplitAge = 0;
+            }
+            m.ArcOn = ok && P.Figs.Count == m.Figs.Count; m.ArcS = s;
+            bool any = false;
+            if (m.ArcOn)
+            {
+                for (int k = 0; k < P.Figs.Count; k++) { m.Figs[k].SX = P.Figs[k].X; m.Figs[k].SY = P.Figs[k].Y; }
+                foreach (var o in m.SplitObs)
+                {
+                    double ramp = M.SplitRampK * Math.Max(o.L, o.R) / M.SlotMorphK + o.Pad;
+                    if (o.Ok && s - tail - ramp < o.Q1 && s + P.Fp.Depth / 2 + ramp > o.Q0) any = true;
+                }
+            }
+            m.Splitting = any;
+        }
+        // сдвиг места бойца вбок (оси строя) на дуге обхода: lx, ly — место бойца в колонне st
+        public static double ArcOffset(Mover m, FigState st, double lx, double ly)
+        {
+            if (!m.ArcOn || !m.Splitting || m.SplitObs == null) return 0;
+            double bx = st.SX + lx, q = m.ArcS - (st.SY + ly), off = 0;
+            foreach (var o in m.SplitObs)
+            {
+                if (!o.Ok) continue;
+                double d = bx < o.C ? -o.L : o.R, ramp = bx < o.C ? o.RampL : o.RampR;
+                double gap = q < o.Q0 - o.Pad ? o.Q0 - o.Pad - q : q > o.Q1 + o.Pad ? q - o.Q1 - o.Pad : 0;
+                if (gap >= ramp) continue;
+                double w = 1 - gap / ramp; w = w * w * (3 - 2 * w);   // плавный вход и выход дуги
+                if (Math.Abs(d * w) > Math.Abs(off)) off = d * w;
+            }
+            return off;
         }
 
         static bool NearTarget(Mover m, IList<Mover> ms, double maxM)
@@ -953,7 +1046,7 @@ namespace BattleCore
             m.IgnoreHoldBy = b.P.U.Id; m.Held = false; m.HoldLeft = 0;
             m.Detoured.Add(b.P.U.Name);
         }
-        public static double FigAccel(Mover m, Rules r) => r.Move.FigureAccelK * TopSpeed(m.P.U, r) / AccelSec(m.P.U, r);
+        public static double FigAccel(Mover m, Rules r) => r.Move.FigureAccelK * Math.Max(BattleMap.IsHorse(m.P.U) ? Math.Max(r.Gait.HorseAccel, m.Gallop ? r.Gait.HorseGallop / r.Gait.GallopAccelSec : 0) : r.Gait.FootAccel, TopSpeed(m.P.U, r) / AccelSec(m.P.U, r));
 
         // Места перераспределяются (Iron Kings): две одинаковые фигурки меняются местами, если так обеим ближе
         // в сумме больше чем на ReassignGain — строй после брода или толчеи собирается быстрее, никто не ломится

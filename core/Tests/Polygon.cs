@@ -573,17 +573,17 @@ static class Polygon
                     foreach (var m in ms)
                     {
                         var u = m.P.U; bool horse = BattleMap.IsHorse(u);
-                        double top = MoveSim.TopSpeed(u, R) * (m.ChargeReady ? R.Cavalry.ChargeMult : 1), vmax = top * S.VmaxK;
+                        double top = MoveSim.BodyTop(m, R), vmax = top * S.VmaxK;
                         // рамка (m.P.X/Y): не быстрее нормы + ход фланга при повороте (колесо вокруг фланга несёт центр на полфронта × ω)
                         if (prevC.TryGetValue(m, out var pc) && !m.Fleeing && !m.Gone)
                         {
                             double dtc = now - pc.t, vc = dtc > 1e-9 ? JsMath.Hypot(m.P.X - pc.x, m.P.Y - pc.y) / dtc : 0;
                             double wheelMps = MoveSim.WheelRate(m, R) * Math.PI / 180 * m.P.Fp.Front / 2;
-                            if (vc > (top + wheelMps) * S.VmaxK) Add(sc.Name, "рамка", vc, $"{now:0.0} с «{u.Name}»: опорная точка {vc:0.0} м/с ({JsMath.Hypot(m.P.X - pc.x, m.P.Y - pc.y):0.0} м за кадр) при норме {top:0.0} + колесо {wheelMps:0.0}", u.Name, now, (top + wheelMps) * S.VmaxK);
+                            if (vc > ((m.Gallop ? R.Gait.HorseGallop : MoveSim.TopSpeed(u, R)) + wheelMps) * S.VmaxK) Add(sc.Name, "рамка", vc, $"{now:0.0} с «{u.Name}»: опорная точка {vc:0.0} м/с ({JsMath.Hypot(m.P.X - pc.x, m.P.Y - pc.y):0.0} м за кадр) при норме {top:0.0} + колесо {wheelMps:0.0}", u.Name, now, (top + wheelMps) * S.VmaxK);
                         }
                         prevC[m] = (m.P.X, m.P.Y, now);
                         if (horse && S.HorseOverlap) HorseOverlaps(sc.Name, m, now);
-                        double acc = MoveSim.TopSpeed(u, R) / Math.Max(0.1, MoveSim.AccelSec(u, R)) * S.AccelK * S.TolK, turnMax = (horse ? S.HorseTurnDegPerSec : S.FootTurnDegPerSec) * S.TolK;
+                        double acc = MoveSim.FigAccel(m, R) / R.Move.FigureAccelK * S.AccelK * S.TolK, turnMax = (horse ? S.HorseTurnDegPerSec : S.FootTurnDegPerSec) * S.TolK;
                         foreach (var man in m.Men)
                         {
                             if (!man.Alive) { prev.Remove(man); continue; }

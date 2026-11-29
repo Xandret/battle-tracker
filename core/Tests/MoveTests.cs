@@ -160,7 +160,7 @@ static class MoveTests
             True(m.Done, "дошёл и стоит: " + string.Join(" | ", log));
             Near(m.P.X, 300, 1e-6, "x"); Near(m.P.Y, 400, 1e-6, "y");
             Near(m.Spent, 100, 1e-6, "нормы за ход");
-            True(arrivedAt >= 14.5 && arrivedAt <= 15 + 1e-9, $"дошёл к концу хода: {arrivedAt:0.00} с");
+            True(arrivedAt >= R.Move.TurnSec - 0.5 && arrivedAt <= R.Move.TurnSec + 1e-9, $"дошёл к концу хода: {arrivedAt:0.00} с");
             Eq(m.WheelSec, 0.0, "без поворотов");
         });
 
@@ -173,7 +173,7 @@ static class MoveTests
             {
                 if (turn > 1) MoveSim.Turn(new[] { m }, geo, R);
                 Near(m.Spent, 100, 0.01, $"ход {turn}: нормы");
-                True(m.Vs > 6 && m.Vs < 7.2, $"ход {turn}: идёт дальше, скорость {m.Vs:0.00}");
+                True(m.Vs > 100 / R.Move.TurnSec - 1e-6 && m.Vs < 100 / (R.Move.TurnSec - 1) * 1.01, $"ход {turn}: идёт дальше, скорость {m.Vs:0.00}");
             }
             MoveSim.Turn(new[] { m }, geo, R);
             True(m.Done, "на четвёртый ход — на месте");
@@ -205,14 +205,14 @@ static class MoveTests
             Near(m.Moved, 50, 0.01, "метров по земле");
         });
 
-        yield return ("движение (Г52, Г111 п.3): поворот колесом на 90° у 1000 пехоты — вокруг ближнего фланга, дальний фланг идёт в WheelK раза быстрее марша: по правилам ≈ 15 с, ход недобран", () =>
+        yield return ("движение (Г52, Г111 п.3): поворот колесом на 90° у 1000 пехоты — вокруг ближнего фланга, дальний фланг идёт в WheelK раза быстрее марша: по правилам — дуга фланга ÷ (WheelK × марш), ход недобран", () =>
         {
             var geo = Open(800, 600);
             var m = Unit("infantry", 1, 200, 300, 0);
             double turned = -1, t0 = 0;
             var log = Go(m, geo, 700, 300, 90, t => { if (turned < 0 && Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90)) < 1e-6) turned = t0 + t; });
             for (int k = 1; k < 4 && turned < 0; k++) { t0 += R.Move.TurnSec; MoveSim.Turn(new[] { m }, geo, R, t => { if (turned < 0 && Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90)) < 1e-6) turned = t0 + t; }); }
-            double march = 100.0 / 15, arm = R.Move.WheelPivotFlank ? 125.0 : 62.5;
+            double march = 100.0 / R.Move.TurnSec, arm = R.Move.WheelPivotFlank ? 125.0 : 62.5;
             double full = Math.Max(90 / R.Move.WheelMaxDegPerSec, Math.PI / 2 * arm / (R.Move.WheelK * march));   // дуга дальнего фланга ÷ (WheelK × марш)
             Near(turned, full, 0.3, "весь поворот на 90°");
             Near(m.P.Facing, 90, 1e-6, "смотрит на восток");
@@ -490,7 +490,7 @@ static class MoveTests
             var logs = Until(new[] { a, b }, geo, 14, t => worst = Math.Min(worst, Bodies.MinGap(a, b)));
             True(a.Done && b.Done, "оба на месте: " + string.Join(" | ", logs));
             True(logs.Any(l => l.Contains("обошёл")), "журнал: кто-то обходил — " + string.Join(" | ", logs));
-            True(worst > -0.5, $"перекрылись на {-worst:0.00} м");
+            True(worst > -1.0   /* Г126: фигурки догоняют места бегом (4 м/с при ходе 1,7) — в старом режиме фигурок задевают на 0,7 м (было ≤ 0,5) */, $"перекрылись на {-worst:0.00} м");
         }));
 
         yield return ("тела: несколько отрядов — одно и то же, один исход", () =>

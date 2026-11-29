@@ -19,6 +19,7 @@ namespace BattleCore
         public FigState Fig;         // чья фигурка
         public double Lx, Ly;        // место в фигурке, её оси: x — вдоль фронта вправо, y — вглубь (минус — вперёд)
         public int Row;              // ряд в фигурке (0 — передний)
+        public double ArcWas;        // Г123, дуги: сдвиг места на дуге обхода в прошлом шаге (меняется — боец не «одним телом»)
         public double X, Y, Vx, Vy, Facing;
         public double LastVx, LastVy;   // Г118: скорость тела на прошлом шаге по сдвигу — для предела разгона
         public int LastFlag, LastBlocked;   // Г118: флаги шага тел и в кого упёрся на прошлом шаге — для зондов
@@ -78,7 +79,7 @@ namespace BattleCore
         public static (double x, double y) HomeOf(Mover m, Man man)
         {
             if (!double.IsNaN(man.PostX)) return (man.PostX, man.PostY);   // Г108
-            World(m, man.Fig, man.Lx, man.Ly, out var x, out var y);
+            World(m, man.Fig, man.Lx + (m.Fleeing || man.Fig.Wrap ? 0 : MoveSim.ArcOffset(m, man.Fig, man.Lx, man.Ly) - man.Fig.ArcX), man.Ly, out var x, out var y);
             return (x, y);
         }
 
