@@ -58,6 +58,7 @@ namespace BattleCore
         public bool Wrap; public double WX, WY, WH;
         public bool Morph; public double MTX, MTY;
         public bool Split; public double BaseX;
+        public List<double> TrailXs, TrailYs; public double TrailHx, TrailHy, TrailDepth;   // Г144: след головы колонны в охвате (ломаная), её голова и глубина колонны
         public double ArcX;   // сдвиг якоря колонны на дуге (по середине колонны); бойцы — относительно него
         public double SX, SY;   // Г123, дуги: место колонны в осях строя на этом шаге (ставит SplitArcs) — по нему и по месту бойца в колонне считается сдвиг дуги
         public double MV;   // Г123: ход места к новому (м/с) — разгоняется и тормозит, как отряд, иначе якорь не поспевает и колонна дёргается   // Г123: строй расступился перед постройкой — колонна сдвинута от своего места BaseX (оси строя)   // Г123: место колонны едет к новому (MTX, MTY в осях строя) — сужение и расширение без перескока
@@ -149,6 +150,7 @@ namespace BattleCore
         public bool CmdAway;                     // Г136: командир далеко от своего места — отряд не «одним телом» (ему надо пройти сквозь строй)
         public double CmdWaitSec;                // Г136: сколько секунд за ход отряд шёл вполсилы, пока командир вставал на место
         public double OffX, OffY;                // Г144: смещение рамки от линии пути (после поворота вокруг фланга) — сходит на нет на ходу
+        public double WrapAdmitT = double.NegativeInfinity;   // Г144: когда в охват ушла последняя пара колонн (часы боя)
         public bool Gallop;                      // Г126: последний разбег натиска — отряд идёт галопом (ставит Step)
         public bool ChargeReady;                 // Г90: натиск готов (ставит бой) — кони с разбега пешему врагу не уступают
         public double UnderFireUntil = double.NegativeInfinity;   // Г86: под стрелами до этого времени (ставит стрельба)
@@ -561,7 +563,10 @@ namespace BattleCore
             if (r.Command.On && cmd != null && cmd.Alive && !m.InMelee && double.IsNaN(cmd.PostX) && target > 0)
             {
                 var ch = Soldiers.HomeOf(m, cmd);
-                m.CmdAway = JsMath.Hypot(ch.x - cmd.X, ch.y - cmd.Y) > r.Command.FarM;
+                // с запасом: «далеко» — дальше FarM, «дошёл» — ближе FarBackK × FarM (иначе на марше командир то отставал за порог, то
+                // догонял, и отряд «пилил» скоростью: 4,2 → 2,5 → 4,2 м/с каждые две секунды)
+                double cfar = JsMath.Hypot(ch.x - cmd.X, ch.y - cmd.Y);
+                m.CmdAway = m.CmdAway ? cfar > r.Command.FarM * r.Command.FarBackK : cfar > r.Command.FarM;
                 if (m.CmdAway) { target *= r.Command.SlowK; m.CmdWaitSec += dt; }
             }
             else m.CmdAway = false;
@@ -890,6 +895,9 @@ namespace BattleCore
             // линию): иначе строй дёргается между 6 и 7 колоннами на каждом бугорке берега
             // Г120: к бою — в линию сразу: атакующий у точки разворота или ближе 1,5 DeployM к цели расширяется без выдержки
             bool deploy = M.DeployWide && M.DeployM > 0 && m.Order != null && m.Order.Kind == OrderKind.Attack && want == m.NominalCols && NearTarget(m, ms, M.DeployM * 1.5);
+            // Г144: мелкое сужение (меньше NarrowTolShare фронта) строй не перестраивает — крайние обходят помеху сами: иначе у конницы
+            // число колонн скакало 100 → 95 → 93 → 99 → 91, и при каждом шаге пересаживалась вся тысяча коней
+            if (M.MenBodies && M.NarrowTolShare > 0 && want < m.Cols && want > m.Cols * (1 - M.NarrowTolShare)) want = m.Cols;
             if (!deploy && M.MenBodies && want > m.Cols && want < m.NominalCols && (want - m.Cols < 2 || m.NarrowSince < M.NarrowWidenSec)) want = m.Cols;
             if (!deploy && M.MenBodies && want > m.Cols && m.NarrowSince < M.NarrowWidenSec) want = m.Cols;
             if (want != m.Cols) { SetCols(m, want); m.NarrowSince = 0; }
