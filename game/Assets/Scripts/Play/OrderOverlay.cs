@@ -208,8 +208,9 @@ namespace Journal.Play
         // вне строя (за строем, в середине каре и круга) — вокруг кольцо свиты. Точку и кольцо считает ядро (Formation.CommanderSpot, GuardRing)
         void CmdSpot(Mover m, double cx, double cy, double headDeg, string shape)
         {
-            var cmd = pc.CommanderOf(m); if (cmd == null || cmd.Dead) return;
-            var R = pc.Battle.R; var u = m.P.U; bool same = shape == null || shape == "open" || shape == "close";
+            var R = pc.Battle.R; var cmd = pc.CommanderOf(m);   // свой командир — у каждого отряда (Rules.Command.UnitLeader); именной — и без него
+            if (!R.Command.On || !(R.Command.UnitLeader || m.CmdNamed || cmd != null && !cmd.Dead)) return;
+            var u = m.P.U; bool same = shape == null || shape == "open" || shape == "close";
             if (!same) { u = u.Clone(); u.Shape = shape == "line" ? "" : shape; }
             var fp = same ? m.P.Fp : Formation.Of(u, R);
             var sp = Formation.CommanderSpot(u, fp, R, same && m.Cols < m.NominalCols);

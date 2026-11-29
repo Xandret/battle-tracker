@@ -438,7 +438,7 @@ namespace Journal.Viewer
         // Impact — сколько секунд со сшибки коня (−1 — не было за 0,6 с); Second — второй ряд колет через плечо
         // Brace — защитник ждёт удара своего противника (0…1, к мигу удара — 1): щит или оружие навстречу
         // Z — высота над землёй (Г104: на стене 9 м, на башне 11)
-        // Role — 1 полководец, 2 стража, 0 — рядовой
+        // Role — 1 полководец, 2 стража, 3 — свой командир отряда (Алекс 29.11.2026: он у каждого отряда), 0 — рядовой
         struct ManP { public byte Role; public float X, Y, Face, Sp, Ph, Shot, Ap, Parry, MeleeFor, Down, Rise, Impact, Brace, Z, HeadYaw, Act, Still; public int Id, Seed, Rank, Fig, Blow; public bool Atk, Vis, Second; public Kit Kit; }
         // парные поединки: по кому и когда придётся ближайший удар (отряд << 32 | боец → миг удара), на кадр
         readonly Dictionary<long, float> incoming = new Dictionary<long, float>();
@@ -584,7 +584,14 @@ namespace Journal.Viewer
             if (cmd > 0 && (3 * cmd >= m0.Xyh.Length || float.IsNaN(m0.Xyh[3 * cmd])))
             { cmd = -1; foreach (var gid in guardIds[ui]) if (3 * gid < m0.Xyh.Length && !float.IsNaN(m0.Xyh[3 * gid])) { cmd = gid; break; } }
             var gset = guardSet[ui];
-            if (m0.Cmd >= 0)
+            // свой командир отряда (не именной полководец): в снаряжении своего отряда, с плащом или пером, чуть крупнее; свита — рядовые как есть
+            bool leader = m0.Cmd >= 0 && info.Commander <= 0;
+            if (leader)
+            {
+                cmd = m0.Cmd; gset = null;
+                if (cmdKit[ui] == null) cmdKit[ui] = Kits.Leader(ks[0]);
+            }
+            else if (m0.Cmd >= 0)
             {
                 cmd = m0.Cmd;
                 if (m0.Guard != null) { if (frameGuard == null) frameGuard = new HashSet<int>(); frameGuard.Clear(); foreach (var g in m0.Guard) frameGuard.Add(g); gset = frameGuard; }
@@ -614,7 +621,7 @@ namespace Journal.Viewer
                 float z0 = m0.Z != null && id < m0.Z.Length ? m0.Z[id] : 0, z1 = m1.Z != null && id < m1.Z.Length ? m1.Z[id] : 0;
                 M.Add(new ManP { X = x, Y = y, Z = z0 + (z1 - z0) * q, Face = h * Mathf.Deg2Rad, Sp = sp, Ph = ph, Id = id, Seed = seed, Fig = fig, Vis = vis, Shot = float.NaN, Ap = -1, Parry = -1, MeleeFor = mfor, Down = dn, Rise = rise, Impact = imp,
                     Rank = (fig < info.Figs.Count ? (int)info.Figs[fig][3] : 0) * fd + m0.Row[id],
-                    Role = (byte)(id == cmd ? 1 : gset != null && gset.Contains(id) ? 2 : 0),
+                    Role = (byte)(id == cmd ? (leader ? 3 : 1) : gset != null && gset.Contains(id) ? 2 : 0),
                     Kit = id == cmd ? cmdKit[ui] : gset != null && gset.Contains(id) ? guardKits[ui][id % guardKits[ui].Length] : ks[(int)(H(seed, 4) * ks.Length)] });
             }
             if (!anyVis) return;
@@ -742,10 +749,11 @@ namespace Journal.Viewer
             // Г121: под мышью и выбранный — кольцо ярче и толще, вокруг свиты — второе, пунктиром (контур полководца со стражей)
             foreach (var m in M)
             {
-                if (m.Role != 1) continue;
-                cmdAt[ui] = new Vector3(m.X, m.Y, m.Face * Mathf.Rad2Deg);
+                if (m.Role != 1 && m.Role != 3) continue;
+                if (m.Role == 1) cmdAt[ui] = new Vector3(m.X, m.Y, m.Face * Mathf.Rad2Deg);
                 if (!m.Vis || flee) break;
                 int lit = Lit?.Invoke(ui) ?? 0;
+                if (m.Role == 3 && lit == 0) break;   // свой командир: кольцо только у выбранного отряда и под мышью — золото на поле остаётся приметой полководца
                 var px = men.Get("util/px"); float r = horse ? 2.6f : 1.3f, w = Mathf.Max(0.09f, (lit > 0 ? 3.6f : 2.2f) / ppm);
                 byte al = (byte)(lit == 0 ? 230 : 200 + 55 * (0.5f + 0.5f * Mathf.Sin(t * 5)));
                 var gold = lit > 0 ? new Color32(255, 214, 110, al) : new Color32(232, 186, 82, 230); var solid = new Vector4(0, 0, 1, 0);
@@ -771,7 +779,7 @@ namespace Journal.Viewer
             {
                 var m = M[i]; if (!m.Vis) continue;
                 bool engaged = ef != null && ef.ContainsKey(m.Fig), fireHere = fire.Contains(ui * 100000L + m.Fig);
-                if (m.Role > 0 && !horse && (look == "bow" || look == "crossbow")) DrawMan(m, "sword", false, flee, cheer, engaged, false, false, false, low, t, col, ppm);   // полководец и стража стрелков — с мечом
+                if ((m.Role == 1 || m.Role == 2) && !horse && (look == "bow" || look == "crossbow")) DrawMan(m, "sword", false, flee, cheer, engaged, false, false, false, low, t, col, ppm);   // полководец и стража стрелков — с мечом
                 else DrawMan(m, look, horse, flee, cheer, engaged, fireHere, shoot, active, low, t, col, ppm);
             }
         }
@@ -878,7 +886,7 @@ namespace Journal.Viewer
             var (PW, PSh) = Rest(kit, m.Rank, low);
             var bas = Aff.At(m.X, m.Y).R(m.Face);
             if (m.Z > 0) { float k = 1 + 0.012f * m.Z; bas = bas.S(k, k); }
-            if (m.Role > 0) { float k = m.Role == 1 ? 1.5f : 1.1f; bas = bas.S(k, k); }   // Г121 (Алекс): полководец в полтора раза крупнее, стража — на 10 %   // на стене (Г104): ближе к глазу — на 11–13 % крупнее
+            if (m.Role > 0) { float k = m.Role == 1 ? 1.5f : m.Role == 3 ? 1.25f : 1.1f; bas = bas.S(k, k); }   // Г121 (Алекс): полководец в полтора раза крупнее, стража — на 10 %   // на стене (Г104): ближе к глазу — на 11–13 % крупнее
 
             // издали (меньше 16 px/м, В18) — как у образца: капсула со шлемом; из оружия — древки передних шеренг и опущенное копьё
             if (ppm < 16)

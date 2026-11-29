@@ -19,6 +19,7 @@ namespace Journal.Art
     public sealed class Kit
     {
         public string Look, Style; public bool Horse;
+        public Kit Copy() => (Kit)MemberwiseClone();
         public string Armour, Layout, LayoutKey;     // доспех; раскладка цвета стороны (fLayout) и ключ части тела в атласе
         public string Helm, Weapon, Base, Side, BackKind, ShieldShape, Bard, Mark, TabPaint;
         public int C2, Coat, Socks;                  // второй цвет герба (номер в DEVICE), масть (номер в COATS), белые ноги (биты ЛП, ПП, ЛЗ, ПЗ)
@@ -385,6 +386,14 @@ namespace Journal.Art
             var k = Of(unitId * 7 + 900001, horse ? "barded" : "sword", style)[0];
             if (!horse) { k.Back = "back/cape"; k.BackKind = "cape"; }
             if (k.Helm == "great") { k.Crest = true; k.Head = "head/great/crest"; }
+            return k;
+        }
+        // свой командир отряда: боец в снаряжении своего отряда; примета — плащ у пешего, белое перо у конного
+        public static Kit Leader(Kit of)
+        {
+            var k = of.Copy();
+            if (!k.Horse) { k.Back = "back/cape"; k.BackKind = "cape"; }
+            else if (k.Plume == null) { k.Plume = "plume"; k.PlumeRgb = 0xf2efe6; }
             return k;
         }
         public static Kit[] Guard(int unitId, string look, string style)
