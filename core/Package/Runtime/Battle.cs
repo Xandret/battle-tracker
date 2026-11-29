@@ -1660,7 +1660,7 @@ namespace BattleCore
                 bool sameEdge = wrapFrontOnly.Contains(x); int myEdge = EdgeOf(hx, hy);
                 int si = Nearest(free.Where(i => EdgeOfSlot(i) != forbid && (!sameEdge || EdgeOfSlot(i) == myEdge)), lx, ly);
                 if (si >= 0) { free.Remove(si); Take(col, si, 0, true); }
-                else if (sameEdge) foreach (int k in col) x.Figs[k].WFoe = null;   // на своей стороне мест нет — стоит в линии
+                else if (sameEdge || R.Men.WrapStayIfFull && !had) foreach (int k in col) x.Figs[k].WFoe = null;   // мест нет — стоит на своём месте в линии (резерв), а не уходит в очередь за чужое место
                 else if (had || R.Men.WrapNoOppositeEdge)
                 {
                     // мест нет — второй линией за своим; Г144: следующая такая колонна — третьей, и так далее (раньше все лишние колонны

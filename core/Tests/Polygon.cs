@@ -356,6 +356,14 @@ static class Polygon
         list.Add(G123("Г123: дом", 8, g => Houses(g, 100), "Дом 20 × 15 м на оси: строй обходит его согласованными дугами — внутренний у стены, остальные шире."));
         list.Add(G123("Г123: узость + дом", 9, g => { Narrows(g, 120); Houses(g, 90); }, "Проход 20 м, за ним в 135 м дом: сперва проход, потом дом; между ними строй не расходится зря."));
         {
+            // Г144, правило 4 (Алекс 29.11.2026 по ролику Iron Kings; кадр графики 0.3.22: стороны перемешаны полосой в 15 м)
+            var sc = new Scene { Name = "Г144: пехота на пехоту", Turns = 4, Geo = MoveTests.Open(600, 600), Note = "Две линии пехоты по 1000 сходятся в лоб: бьются на дистанции оружия, строи не перемешиваются." };
+            sc.Battle = new Battle(sc.Geo, R0, new EngineContext { Rng = new Mulberry32(2030).Next });
+            var pa1 = sc.Fighter("infantry", 1, "Синие", 300, 380, 0, faction: 1); var pb1 = sc.Fighter("infantry", 2, "Красные", 300, 220, 180, faction: 2);
+            sc.Order(pa1, new MoveOrder { Kind = OrderKind.Attack, TargetId = 2 }); sc.Order(pb1, new MoveOrder { Kind = OrderKind.Attack, TargetId = 1 });
+            list.Add(sc);
+        }
+        {
             // Г144 (29.11.2026): на учебном поле конница после рубки шла через брод и сбивалась в кучу — 885 пар коней в одной точке
             var sc = new Scene { Name = "Г144: конница через брод", Turns = 5, Geo = MoveTests.Open(1000, 1000), Note = "Ручей поперёк поля, брод 80 м: 800 рыцарей и 1000 пехоты переходят его — сужаются, идут очередью, не сбиваются в кучу." };
             Terrain.PaintRect(sc.Geo.Map, "t", 0, 100, 199, 102, Terrain.Id("water"));
