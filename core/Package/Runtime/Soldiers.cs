@@ -19,6 +19,7 @@ namespace BattleCore
         public FigState Fig;         // чья фигурка
         public double Lx, Ly;        // место в фигурке, её оси: x — вдоль фронта вправо, y — вглубь (минус — вперёд)
         public int Row;              // ряд в фигурке (0 — передний)
+        public double BlkNx, BlkNy, BlkUntil = double.NegativeInfinity;   // Г144: упёрся — куда его оттолкнули и до какого шага он туда не давит
         public bool Passing;         // Г136: командир или свитский идёт на своё место сквозь строй — свои перед ним расступаются
         public bool SpotOn; public double SpotX, SpotY;   // Г136: место вне мест строя (командир за строем или в середине кольца, свита вокруг) — в осях строя, м от центра
         public double ArcWas;        // Г123, дуги: сдвиг места на дуге обхода в прошлом шаге (меняется — боец не «одним телом»)

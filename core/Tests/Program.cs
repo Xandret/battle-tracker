@@ -470,6 +470,12 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("AVOID") == "1") Rules.Base.Men.HorseAvoid = true;
     if (Environment.GetEnvironmentVariable("OWNAVOID") == "1") Rules.Base.Men.OwnAvoid = true;
     if (Environment.GetEnvironmentVariable("SOFTMELEE") == "1") Rules.Base.Men.SoftOwnPushInMelee = true;
+    if (Environment.GetEnvironmentVariable("BRAKEALL") == "1") Rules.Base.Move.BrakeAll = true;
+    if (Environment.GetEnvironmentVariable("NWALL") != null) Rules.Base.Men.NearWallM = double.Parse(Environment.GetEnvironmentVariable("NWALL"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("OBNARROW") == "1") Rules.Base.Men.OwnBrakeNarrow = true;
+    if (Environment.GetEnvironmentVariable("KEEPDEG") != null) Rules.Base.Move.KeepSpeedDeg = double.Parse(Environment.GetEnvironmentVariable("KEEPDEG"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("FLEAD") != null) Rules.Base.Men.FightLeadM = double.Parse(Environment.GetEnvironmentVariable("FLEAD"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("PRESS") != null) Rules.Base.Men.PressWaitSec = double.Parse(Environment.GetEnvironmentVariable("PRESS"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("OBMELEE") == "1") Rules.Base.Men.OwnBrakeMelee = true;
     if (Environment.GetEnvironmentVariable("MELACC") != null) Rules.Base.Men.MeleeAccelK = double.Parse(Environment.GetEnvironmentVariable("MELACC"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("RSNAP") != null) Rules.Base.Men.RigidSnapM = double.Parse(Environment.GetEnvironmentVariable("RSNAP"), System.Globalization.CultureInfo.InvariantCulture);
@@ -477,8 +483,8 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("OPASS") != null) Rules.Base.Men.OwnPassMps = double.Parse(Environment.GetEnvironmentVariable("OPASS"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("SDEEP") != null) Rules.Base.Men.SoftDeepM = double.Parse(Environment.GetEnvironmentVariable("SDEEP"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("STHAW") == "0") Rules.Base.Men.SoftThaw = false;
-    if (Environment.GetEnvironmentVariable("SOFT") == "0") Rules.Base.Men.SoftOwnPush = false;
-    if (Environment.GetEnvironmentVariable("SOFT") != null) { Rules.Base.Men.SoftOwnPush = true; Rules.Base.Men.SoftPushMps = double.Parse(Environment.GetEnvironmentVariable("SOFT"), System.Globalization.CultureInfo.InvariantCulture); }
+    if (Environment.GetEnvironmentVariable("SOFT") != null && Environment.GetEnvironmentVariable("SOFT") != "off") { Rules.Base.Men.SoftOwnPush = true; Rules.Base.Men.SoftPushMps = double.Parse(Environment.GetEnvironmentVariable("SOFT"), System.Globalization.CultureInfo.InvariantCulture); }
+    if (Environment.GetEnvironmentVariable("SOFT") == "off") Rules.Base.Men.SoftOwnPush = false;
     if (Environment.GetEnvironmentVariable("AVSIDE") != null) Rules.Base.Men.HorseAvoidSideK = double.Parse(Environment.GetEnvironmentVariable("AVSIDE"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("AVMAX") != null) Rules.Base.Men.HorseAvoidMaxMps = double.Parse(Environment.GetEnvironmentVariable("AVMAX"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("AVSEC") != null) Rules.Base.Men.HorseAvoidSec = double.Parse(Environment.GetEnvironmentVariable("AVSEC"), System.Globalization.CultureInfo.InvariantCulture);

@@ -268,7 +268,10 @@ namespace BattleCore
             m.Side = o.Kind == OrderKind.Move && PreferSide(m, m.Track, o, r)
                   || o.Kind == OrderKind.Retreat;   // Г81: отступает — пятится, не поворачиваясь, на половине нормы
             // разгон переходит в новый приказ, только если он ведёт туда же, куда отряд уже идёт
-            if (m.Side || m.Track.Pieces.Count == 0 || Math.Abs(AngleDiff(m.P.Facing, LegHeading(m.Track, 0))) > r.Move.MarchAlignDeg) m.Vs = 0;
+            // Г144: новый путь уводит в сторону не круче KeepSpeedDeg — рамка не встаёт разом, а тормозит (Lead: поворот — цель хода 0):
+            // раньше приказ ИИ в начале хода останавливал рамку за шаг (4,4 → 0 м/с), якоря колонн проскакивали места и пятились
+            double off0 = m.Track.Pieces.Count == 0 ? 180 : Math.Abs(AngleDiff(m.P.Facing, LegHeading(m.Track, 0)));
+            if (m.Side || m.Track.Pieces.Count == 0 || off0 > Math.Max(r.Move.MarchAlignDeg, r.Move.MenBodies ? r.Move.KeepSpeedDeg : 0)) m.Vs = 0;
         }
 
         // Г54 и Алекс 10.10.2026 («при перестановке отряд делает полный разворот строем вместо того, чтобы быстро сменить позицию»):
@@ -562,7 +565,8 @@ namespace BattleCore
                 if (m.CmdAway) { target *= r.Command.SlowK; m.CmdWaitSec += dt; }
             }
             else m.CmdAway = false;
-            m.Vs = Math.Max(0, m.Vs + Math.Max(-acc * dt, Math.Min(acc * dt, target - m.Vs)));
+            double brake = M.MenBodies && M.KeepSpeedDeg > 0 && (wheel || M.BrakeAll) ? Math.Max(acc, FigAccel(m, r)) : acc;   // старый режим фигурок — как было   // перед поворотом рамка тормозит не слабее, чем могут её бойцы; в остальном — как отряд
+            m.Vs = Math.Max(0, m.Vs + Math.Max(-brake * dt, Math.Min(acc * dt, target - m.Vs)));
             if (m.OnSpot || m.Vs <= 0) { DoneCheck(m); return; }
 
             // шаг по пути; на изломе — не дальше излома, если там поворот

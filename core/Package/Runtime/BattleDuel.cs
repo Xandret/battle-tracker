@@ -134,7 +134,8 @@ namespace BattleCore
             bool changed = m.SeatKey != SeatKeyOf(m);
             if (changed) { full = true; m.SeatKey = SeatKeyOf(m); }
             var sp = Formation.CommanderSpot(m.P.U, m.P.Fp, R, m.Cols < m.NominalCols);
-            cm.SpotOn = true; cm.SpotX = sp.x; cm.SpotY = sp.y;
+            // в схватке командир не стоит впереди строя один (он был первой жертвой каждого удара) — встаёт на своё место в первой шеренге, рядом со свитой
+            cm.SpotOn = sp.outside || !m.InMelee; cm.SpotX = sp.x; cm.SpotY = sp.y;
             bool whole = m.Guard.Count >= GuardSize(m) && m.Guard.All(x => x.Alive);
             // свита набирается заново из ближайших по местам, когда строй сменился или она оказалась далеко от командира (колонны
             // доехали до новых мест не сразу); иначе состав держится (Г121)
