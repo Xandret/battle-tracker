@@ -327,7 +327,7 @@ namespace BattleCore
                     var foe = man.Foe;
                     if (!m.Fleeing && !retreating && (foe != null && foe.Alive || s.Fighting && man.Row == 0))
                     {
-                        double lunge = (horse ? MR.HorseLungeK : 1) * (MR.LungeM + MR.LungeAmpM * Math.Sin(time * 2 * Math.PI / MR.LungeSec + hu * 6.283));   // конь всем телом не выпадает
+                        double lunge = (horse ? MR.HorseLungeK : 1) * (MR.LungeM + (MR.Pairs ? 0 : MR.LungeAmpM * Math.Sin(time * 2 * Math.PI / MR.LungeSec + hu * 6.283)));   // конь всем телом не выпадает
                         double ux = s.FightX, uy = s.FightY;
                         if (foe != null && foe.Alive)
                         {
@@ -625,14 +625,29 @@ namespace BattleCore
             // оружия, строи не перемешаны). Боец не подходит к врагу ближе EnemyStandM (зазор между телами) и не идёт на него быстрее,
             // чем успеет встать: ход к врагу гасится по линии между телами. Враги стоят плотнее двух таких зазоров — между ними не
             // пройти, линии держатся и не входят друг в друга. Вламывается только натиск (конь в разбеге); бегущие и лежачие — не в счёт
-            if (MR.EnemyStandM > 0)
+            // Г138 (Г145, Д5): в паре между ударами — зазор PairGapM между телами; в удар боец шагает к цели на StepInM за StepInSec до
+            // касания и отходит за StepBackSec после. Шаг — настоящий ход тела (рисунку отдельного смещения не нужно)
+            double standM = MR.Pairs ? MR.PairGapM : MR.EnemyStandM;
+            if (standM > 0)
             {
-                double zoc = MR.EnemyStandM + MR.EnemyStandSlowM;
+                double zoc = standM + MR.EnemyStandSlowM;
                 for (int i = 0; i < c; i++)
                 {
                     if (tRigid[i] || tM[i].Fleeing || (tFlag[i] & (16 | 32)) != 0) continue;
-                    double vx = tDvx[i], vy = tDvy[i];
-                    if (vx * vx + vy * vy < 1e-4) continue;
+                    double vx = tDvx[i], vy = tDvy[i], lunge = 0;
+                    var mn = tMan[i];
+                    // конь на скаку у врага не встаёт: вламывается телом (Г90), как и раньше
+                    if ((tFlag[i] & 64) != 0 && mn.Vx * mn.Vx + mn.Vy * mn.Vy >= MR.ChargeMinMps * MR.ChargeMinMps) continue;
+                    if (MR.Pairs && MR.StepInM > 0 && !double.IsNaN(mn.StT0) && mn.StTarget != null && mn.StTarget.Alive)
+                    {
+                        double now = tM[i].Now, lx = mn.StTarget.X - tX[i], ly = mn.StTarget.Y - tY[i], ll = Math.Sqrt(lx * lx + ly * ly);
+                        if (ll > 1e-6 && ll < 6)
+                        {
+                            if (now >= mn.StT1 - MR.StepInSec && now < mn.StT1) { double v = MR.StepInM / MR.StepInSec; vx += lx / ll * v; vy += ly / ll * v; lunge = MR.StepInM; }
+                            else if (now >= mn.StT1 && now < mn.StT1 + MR.StepBackSec) { double v = MR.StepInM / MR.StepBackSec; vx -= lx / ll * v; vy -= ly / ll * v; lunge = MR.StepInM * (1 - (now - mn.StT1) / MR.StepBackSec); }
+                        }
+                    }
+                    if (vx * vx + vy * vy < 1e-4) { tDvx[i] = vx; tDvy[i] = vy; continue; }
                     double xi = tX[i], yi = tY[i], reach = tRad[i] + tHalf[i] + maxBody + zoc; int own = tMi[i];
                     if (OnlyOwn(xi, yi, reach, own)) continue;
                     int cx0 = Math.Max(0, (int)((xi - reach - gx0) / gCell)), cx1 = Math.Min(gW - 1, (int)((xi + reach - gx0) / gCell));
@@ -650,7 +665,8 @@ namespace BattleCore
                                 if (gap > zoc) continue;
                                 double closing = -(vx * nx + vy * ny);
                                 if (closing <= 0) continue;
-                                double lim = gap <= MR.EnemyStandM ? 0 : (gap - MR.EnemyStandM) / MR.EnemyStandSlowM * MR.EnemyStandMps;
+                                double st = Math.Max(0.05, standM - lunge);
+                                double lim = gap <= st ? 0 : (gap - st) / MR.EnemyStandSlowM * MR.EnemyStandMps;
                                 if (closing > lim) { vx += nx * (closing - lim); vy += ny * (closing - lim); }
                             }
                         }

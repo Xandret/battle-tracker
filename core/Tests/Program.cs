@@ -473,6 +473,9 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("ORPH") == "1") Rules.Base.Men.OrphansSpread = true;
     if (Environment.GetEnvironmentVariable("RSFIGHT") != null) Rules.Base.Men.ReseatInFight = Environment.GetEnvironmentVariable("RSFIGHT") == "1";
     if (Environment.GetEnvironmentVariable("CHORSE") != null) Rules.Base.Men.CascadeHorse = Environment.GetEnvironmentVariable("CHORSE") == "1";
+    if (Environment.GetEnvironmentVariable("PAIRS") != null) Rules.Base.Men.Pairs = Environment.GetEnvironmentVariable("PAIRS") == "1";
+    if (Environment.GetEnvironmentVariable("PGAP") != null) Rules.Base.Men.PairGapM = double.Parse(Environment.GetEnvironmentVariable("PGAP"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("LUNGE") != null) Rules.Base.Men.StepInM = double.Parse(Environment.GetEnvironmentVariable("LUNGE"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("CLINK") != null) Rules.Base.Men.CascadeLinkK = double.Parse(Environment.GetEnvironmentVariable("CLINK"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("OCASC") != null) Rules.Base.Men.OrphansCascade = Environment.GetEnvironmentVariable("OCASC") == "1";
     if (Environment.GetEnvironmentVariable("TRIM2") != null) Rules.Base.Men.TrimBothEdges = Environment.GetEnvironmentVariable("TRIM2") == "1";
@@ -894,6 +897,7 @@ var slow = new List<(string name, double sec)>();
 var clock = System.Diagnostics.Stopwatch.StartNew();
 // пробы и в обычном прогоне: какая из правок ломает тест
 if (Environment.GetEnvironmentVariable("OCASC") != null) Rules.Base.Men.OrphansCascade = Environment.GetEnvironmentVariable("OCASC") == "1";
+if (Environment.GetEnvironmentVariable("PAIRS") != null) Rules.Base.Men.Pairs = Environment.GetEnvironmentVariable("PAIRS") == "1";
 if (Environment.GetEnvironmentVariable("RSFIGHT") != null) Rules.Base.Men.ReseatInFight = Environment.GetEnvironmentVariable("RSFIGHT") == "1";
 if (Environment.GetEnvironmentVariable("CHORSE") != null) Rules.Base.Men.CascadeHorse = Environment.GetEnvironmentVariable("CHORSE") == "1";
 string only = args.Length > 1 && args[0] == "only" ? args[1] : null;   // -- only <подстрока>: только тесты с ней в названии

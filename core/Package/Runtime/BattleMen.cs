@@ -124,7 +124,7 @@ namespace BattleCore
         // Касания бойцов: заполняет touches (по фигуркам, как Bodies.Touch) и menSec, ставит каждому бойцу противника
         void MenTouches()
         {
-            var MR = R.Men; double reach = MR.ReachM, stepM = R.Garrison.StepM;
+            var MR = R.Men; double reach = MR.Pairs ? MR.PairReachM : MR.ReachM, stepM = R.Garrison.StepM;
             strikers.Clear(); menSec.Clear();
             int nm = Movers.Count;
             // 1) пары врагов поблизости — как у фигурок
@@ -209,11 +209,13 @@ namespace BattleCore
                             double ex = oj.X - man.X, ey = oj.Y - man.Y, lim = rad[xi] + half[xi] + rad[yj] + half[yj] + reach + Math.Max(extra, extraJ);
                             if (ex * ex + ey * ey > lim * lim) continue;
                             double gap = Gap(i, rad[xi], halfBase[xi] + (man.Men - 1) * rankD[xi] / 2, j, rad[yj], halfBase[yj] + (oj.Men - 1) * rankD[yj] / 2, out double dx, out double dy);
-                            bool can = gap <= reach;
+                            // натиск: конница в разбеге касается на прежней досягаемости — иначе встаёт раньше, чем кони войдут телом (Г90)
+                            double reachP = MR.Pairs && (x.ChargeReady || Movers[yj].ChargeReady) ? Math.Min(reach, MR.ReachM) : reach;
+                            bool can = gap <= reachP;
                             double dl = Math.Sqrt(dx * dx + dy * dy);
                             // пика — только вперёд: враг в пределах FrontMax от курса пикинёра; чья пика достаёт — с тем и бьётся (у острия)
-                            if (!can && extra > 0 && gap <= reach + extra) can = dl > 1e-9 && (dx * mgUx[i] + dy * mgUy[i]) / dl >= cosFront;
-                            if (!can && extraJ > 0 && gap <= reach + extraJ) can = dl > 1e-9 && (-dx * mgUx[j] - dy * mgUy[j]) / dl >= cosFront;
+                            if (!can && extra > 0 && gap <= reachP + extra) can = dl > 1e-9 && (dx * mgUx[i] + dy * mgUy[i]) / dl >= cosFront;
+                            if (!can && extraJ > 0 && gap <= reachP + extraJ) can = dl > 1e-9 && (-dx * mgUx[j] - dy * mgUy[j]) / dl >= cosFront;
                             if (!can) continue;
                             if (WallBetween(man.X, man.Y, oj.X, oj.Y)) continue;   // Г127: сквозь стену не бьются
                             if (mgMan[j] == man.Foe) { best = j; bestGap = gap; keep = true; break; }   // держится за своего
@@ -277,6 +279,7 @@ namespace BattleCore
         void MenSwings(double t, double dt)
         {
             var MR = R.Men;
+            if (MR.Pairs) { PairSwings(t, dt); return; }
             var due = new List<(double at, int n)>();
             for (int n = 0; n < strikers.Count; n++)
             {
@@ -307,16 +310,138 @@ namespace BattleCore
                 else { d.ParryAt = at; d.Vx += ux * MR.RecoilMps; d.Vy += uy * MR.RecoilMps; MenMelee.Parries++; }
             }
         }
+        // Г138: бой двоих. Сперва — касания ударов, начатых раньше (исход известен с замаха), потом — новые замахи
+        readonly Dictionary<Mover, int> doomedOf = new Dictionary<Mover, int>();
+        void PairSwings(double t, double dt)
+        {
+            var MR = R.Men;
+            // закреплённые «пал»: держатся, пока на бойца идёт смертельный удар или он уже ранен; иначе долг свободен
+            // удары в пути — у всех бойцов, не только у тех, кто сейчас с противником: начавший замах мог потерять касание
+            var lethal = new HashSet<Man>(); var flying = new List<(Mover am, Man a)>();
+            foreach (var m in Movers)
+                foreach (var a in m.Men)
+                {
+                    if (double.IsNaN(a.StT0) || a.StDone) continue;
+                    if (!a.Alive) { a.StDone = true; continue; }
+                    flying.Add((m, a));
+                    if (a.StTarget != null && a.StOut >= 5) lethal.Add(a.StTarget);
+                }
+            doomedOf.Clear();
+            foreach (var m in Movers)
+            {
+                int n = 0;
+                bool pikeM = Units.IsPike(m.P.U), cavM = Units.IsCav(m.P.U); int lowRanks = pikeM ? MR.PikeRanks : MR.SpearLowRanks;
+                // копья конницы: отряд вне схватки LanceBackSec — копья снова при всадниках
+                if (m.InMelee) m.OutOfMeleeSince = double.NaN; else if (double.IsNaN(m.OutOfMeleeSince)) m.OutOfMeleeSince = t;
+                bool lanceBack = cavM && !m.InMelee && t - m.OutOfMeleeSince >= MR.LanceBackSec;
+                foreach (var x in m.Men)
+                {
+                    if (!x.Alive) continue;
+                    if (x.Doomed && !x.Hurt && !lethal.Contains(x)) x.Doomed = false;
+                    if (x.Doomed) n++;
+                    if (lanceBack && !double.IsNaN(x.LanceLostAt)) { x.LanceLostAt = double.NaN; x.SwordAt = double.NaN; }
+                    // копьё пехоты: опущено на того, с кем бьётся (или на цель своего удара); у задних шеренг и вне боя — вертикально
+                    var aim = x.Foe != null && x.Foe.Alive ? x.Foe : !double.IsNaN(x.StT0) && t < x.StT2 && x.StTarget != null && x.StTarget.Alive ? x.StTarget : null;
+                    x.SpearLow = !cavM && aim != null && x.Row < lowRanks && x.DownLeft <= 0 && !m.Fleeing; x.SpearAt = x.SpearLow ? aim : null;
+                }
+                doomedOf[m] = n;
+            }
+            // 1) касания
+            var due = new List<(double at, int n)>();
+            for (int n = 0; n < flying.Count; n++)
+                if (flying[n].a.StT1 < t + dt) due.Add((Math.Max(t, flying[n].a.StT1), n));
+            foreach (var (at, n) in due.OrderBy(q => q.at).ThenBy(q => q.n))
+            {
+                var (am, a) = flying[n]; Mover dm = null;
+                var d = a.StTarget;
+                a.StDone = true;
+                if (!a.Alive || a.DownLeft > 0) { a.StT0 = double.NaN; continue; }
+                a.SwingAt = at; a.SwingN++; MenMelee.Swings++;
+                if (double.IsNaN(a.LanceLostAt) && Units.IsCav(am.P.U))
+                {
+                    a.LanceLostAt = at; a.SwordAt = at + MR.DrawSwordSec;
+                    a.NextSwing = Math.Max(a.NextSwing, a.SwordAt);   // пока достаёт меч — не бьёт
+                }
+                var tm = d == null ? null : MoverOfMan(d, dm);
+                bool reachOk = d != null && d.Alive && tm != null;
+                if (reachOk && bodyOf.TryGetValue(am, out var ba) && bodyOf.TryGetValue(tm, out var bd))
+                {
+                    double dl0 = JsMath.Hypot(d.X - a.X, d.Y - a.Y);
+                    double reach = MR.PairReachM + (ba.pike && a.Row < MR.PikeRanks ? MR.PikeTipM + a.Row * ba.rankD : 0);
+                    if (bd.pike && d.Row < MR.PikeRanks) reach = Math.Max(reach, MR.PairReachM + MR.PikeTipM + d.Row * bd.rankD);
+                    if (dl0 - ba.rad - ba.half - bd.rad - bd.half > reach + 0.5) reachOk = false;
+                }
+                if (!reachOk) { a.StOut = 1; if (d != null && d.InFrom == a) d.InOut = 1; continue; }   // цель пала или отошла — мимо
+                double dx = d.X - a.X, dy = d.Y - a.Y, dl = JsMath.Hypot(dx, dy), ux = dl > 1e-9 ? dx / dl : 0, uy = dl > 1e-9 ? dy / dl : 0;
+                if (a.StOut == 6)
+                {
+                    if (Owed(tm) >= 1) { Fell(tm, d, at, ux, uy, a.StZone); tm.StruckDown++; MenMelee.Hits++; }
+                    else { a.StOut = 2; d.ParryAt = at; MenMelee.Parries++; if (d.InFrom == a) d.InOut = 2; }   // долг стола тем временем отдан другими
+                }
+                else if (a.StOut == 5) { d.Hurt = true; d.HurtZone = a.StZone; d.HurtSide = a.StSide; d.HurtAt = at; }
+                else
+                {
+                    if (a.StOut == 2 || a.StOut == 3) { d.ParryAt = at; MenMelee.Parries++; }
+                    if (a.StOut == 3) { a.LockUntil = a.StTh; d.LockUntil = a.StTh; }
+                }
+            }
+            // 2) новые замахи
+            for (int n = 0; n < strikers.Count; n++)
+            {
+                var (am, a, dm) = strikers[n];
+                var d = a.Foe;
+                if (d == null || !a.Alive || !d.Alive || !Alive(am) || dm.Gone || a.DownLeft > 0) continue;
+                if (!double.IsNaN(a.StT0) && t < a.StT2) continue;   // свой удар ещё идёт
+                if (double.IsNaN(a.NextSwing) || a.NextSwing < t - MR.SwingSec) a.NextSwing = t + MR.SwingSec * 0.5 * MoveSim.Hash01(am.P.U.Id, a.Id, 18);
+                if (a.NextSwing >= t + dt) continue;
+                double h1 = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 21);
+                // очередь в паре: противник замахнулся на меня или держит оружие на мне — жду конца удержания; сцепка — жду её конца
+                if (!double.IsNaN(d.StT0) && d.StTarget == a && t < d.StTh) { a.NextSwing = d.StTh + 0.05 + 0.2 * h1; continue; }
+                if (!double.IsNaN(a.LockUntil) && t < a.LockUntil) { a.NextSwing = a.LockUntil + 0.05 + 0.2 * h1; continue; }
+                double t0 = Math.Max(t, a.NextSwing);
+                a.StTarget = d; a.StT0 = t0; a.StT1 = t0 + MR.WindupSec; a.StDone = false;
+                a.StTh = a.StT1 + MR.HoldMinSec + (MR.HoldMaxSec - MR.HoldMinSec) * MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 22);
+                a.StT2 = a.StTh + MR.RecoverSec;
+                a.NextSwing = Math.Max(a.StT2, t0 + MR.SwingSec * (0.75 + 0.5 * MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 19)) / Math.Max(1, a.Men - a.Lost));
+                // зона, вид, сторона: в голову — чаще сверху; пика и копьё — колют
+                double hz = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 23), hk = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 24);
+                a.StZone = (byte)(hz < 0.25 ? 0 : hz < 0.8 ? 1 : 2);
+                bool pikeA = bodyOf.TryGetValue(am, out var bz) && bz.pike;
+                a.StKind = (byte)(pikeA ? 0 : a.StZone == 0 ? (hk < 0.7 ? 2 : 1) : hk < 0.35 ? 0 : 1);
+                a.StSide = (byte)(MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 25) < 0.5 ? 0 : 1);
+                // исход: есть свободный долг стола у отряда цели — попадание (сразу «пал» или сперва «ранен»); раненого добивают
+                double ho = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 26);
+                doomedOf.TryGetValue(dm, out int dn);
+                if (d.Doomed && d.Hurt && !lethal.Contains(d)) { a.StOut = 6; lethal.Add(d); }
+                else if (!d.Doomed && Owed(dm) - dn >= 1)
+                {
+                    d.Doomed = true; doomedOf[dm] = dn + 1; lethal.Add(d);
+                    a.StOut = (byte)(ho < MR.WoundFirstShare ? 5 : 6);
+                }
+                else a.StOut = (byte)(ho < MR.ShieldShare ? 2 : ho < MR.ShieldShare + MR.WeaponShare ? 3 : ho < MR.ShieldShare + MR.WeaponShare + MR.ArmorShare ? 4 : 1);
+                // цели — тот же удар: ближайший по времени входящий
+                if (double.IsNaN(d.InT1) || d.InFrom == null || !d.InFrom.Alive || t >= d.InTh || a.StT1 < d.InT1)
+                { d.InFrom = a; d.InT1 = a.StT1; d.InTh = a.StTh; d.InOut = a.StOut; d.InSide = a.StSide; d.InKind = a.StKind; d.InZone = a.StZone; }
+            }
+        }
+        // отряд бойца-цели: обычно тот, с кем бьётся отряд бьющего; цель могла остаться от прежнего противника
+        Mover MoverOfMan(Man d, Mover guess)
+        {
+            if (guess != null && d.Fig != null && guess.Figs.Contains(d.Fig)) return guess;
+            foreach (var m in Movers) if (d.Fig != null && m.Figs.Contains(d.Fig)) return m;
+            return null;
+        }
         // Сколько людей стол уже снял, а бойцы ещё стоят
         int Owed(Mover m) => m.LaidMen - ((int)Math.Max(0, Js.Round(m.P.U.Soldiers)) - m.LeftMen) - m.ShotDown - m.StruckDown;
 
         // Боец пал от удара: лицом к врагу, кровь — по удару (от врага). Убит или ранен — как у павших в раскладке.
         // Г87: тело из k человек — выбыл один из них (павший на месте тела), тело падает с последним
-        void Fell(Mover m, Man x, double t, double ux, double uy)
+        void Fell(Mover m, Man x, double t, double ux, double uy, int zone = -1)
         {
             x = Shielded(m, x);   // Г136
             x.Wound();
             double u = look();
+            if (zone >= 0) u = zone == 0 ? 0.1 : zone == 1 ? 0.5 : 0.9;   // Г138: зона удара известна с замаха
             Deaths.Add(new Death
             {
                 X = x.X, Y = x.Y, T = t, Facing = x.Facing + (look() - 0.5) * 60, Dir = Math.Atan2(uy, ux) * 180 / Math.PI + (look() - 0.5) * 50,
