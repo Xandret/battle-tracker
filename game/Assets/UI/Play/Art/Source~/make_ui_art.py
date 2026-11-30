@@ -6,6 +6,7 @@
 # при масштабе интерфейса до 200 %.
 #   panel_frame.png   96 × 96, срез 28 (14 px панели): чернильный контур, тёмный зазор, золотая линия с ромбами по углам,
 #                     заливка «тёмный пергамент» с затемнением к краям и мелким зерном
+#   panel_thin.png    48 × 48, срез 12 (6 px): тонкая рамка для мелких плашек — контур и золотая линия, без ромбов
 #   btn_tile.png      48 × 48, срез 16 (8 px): выпуклая плитка в серых тонах — цвет даёт USS
 #                     (-unity-background-image-tint-color), по состояниям «обычная / наведена / включена / недоступна»
 #   btn_tile_down.png то же, вдавленная — состояние «нажата»
@@ -127,8 +128,36 @@ def btn_tile(down):
     return img
 
 
+def panel_thin():
+    """тонкая рамка для мелких плашек: чернильный контур и золотая линия, без угловых ромбов; 48 × 48, срез 12 (6 px)"""
+    n = 48
+    w = n / S
+    rnd = random.Random(1380)
+    outer = mask(n, lambda d, u: d.rounded_rectangle([0, 0, w * u - 1, w * u - 1], radius=4 * u, fill=255))
+    inner = mask(n, lambda d, u: d.rounded_rectangle([1.5 * u, 1.5 * u, (w - 1.5) * u - 1, (w - 1.5) * u - 1], radius=2.8 * u, fill=255))
+    gold = mask(n, lambda d, u: d.rounded_rectangle([2.5 * u, 2.5 * u, (w - 2.5) * u, (w - 2.5) * u], radius=2 * u, outline=255, width=int(1 * u)))
+    ink, fill0 = (18, 12, 6), (27, 21, 14)
+    g_hi, g_lo = (190, 150, 76), (112, 82, 36)
+    img = Image.new('RGBA', (n, n))
+    px = img.load()
+    for y in range(n):
+        for x in range(n):
+            fx, fy = (x + .5) / S, (y + .5) / S
+            oa, ia, ga = outer.getpixel((x, y)) / 255, inner.getpixel((x, y)) / 255, gold.getpixel((x, y)) / 255
+            grain = rnd.uniform(-2, 2)
+            c = lerp(ink, tuple(v + grain for v in fill0), ia)
+            a = oa * (1 - ia) + 0.96 * ia if oa > 0 else 0
+            if ga > 0:
+                gc = lerp(g_hi, g_lo, clamp((fx + fy) / (2 * w)))
+                c = lerp(c, gc, ga * rnd.uniform(0.75, 1.0))
+            px[x, y] = tuple(int(round(clamp(v, 0, 255))) for v in c) + (int(round(clamp(a) * 255)),)
+    img.save(os.path.join(OUT, 'panel_thin.png'))
+    return img
+
+
 if __name__ == '__main__':
     panel_frame()
+    panel_thin()
     btn_tile(False)
     btn_tile(True)
     print('готово:', OUT)

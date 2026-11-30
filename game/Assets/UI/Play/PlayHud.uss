@@ -2473,3 +2473,637 @@
 .cards-row.is-compact > .card {
     padding: 4px 2px 2px 2px;
 }
+
+/* ═══════════ Панели не закрывают поле больше нужного ═══════════ */
+/* бой: карточки отрядов сворачиваются вкладкой «Отряды ▾»; у сводки хода — метка «свернуть» в заголовке */
+.cards-row.is-folded {
+    display: none;
+}
+
+.fold-tab {
+    margin-left: 10px;
+    color: var(--ink-dim);
+}
+
+.log-head {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-bottom: 4px;
+}
+
+.log-head > .log-title {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-bottom: 0;
+}
+
+.log-fold {
+    flex-shrink: 0;
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--gold);
+}
+
+.log-head:hover > .log-fold {
+    color: var(--gold-bright);
+}
+
+/* редактор карт: левая панель сворачивается в заголовок (кнопка ◂ или Tab), полоса инструментов встаёт по центру экрана;
+   карточка инструмента сворачивается в строку названия */
+.me-head {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+
+.me-head > .me-title {
+    flex-grow: 1;
+    margin-bottom: 0;
+}
+
+.me-fold-btn {
+    flex-shrink: 0;
+    width: 28px;
+    margin-right: 0;
+}
+
+.me-body {
+    flex-grow: 1;
+}
+
+.me-panel.is-collapsed {
+    bottom: auto;
+    width: 230px;
+    height: 86px;   /* заголовок и две строки сообщений («Сохранено…») */
+}
+
+.me-panel.is-collapsed .me-body {
+    display: none;
+}
+
+.me-root.is-wide > .me-bottom {
+    left: 10px;
+}
+
+.me-opt-head {
+    flex-wrap: nowrap;
+}
+
+.me-opt-mark {
+    flex-shrink: 0;
+    margin-right: 6px;
+    font-size: 12px;
+    color: var(--gold);
+}
+
+.me-optcard.is-collapsed .me-opt-title {
+    margin-bottom: 0;
+}
+
+.me-optcard.is-collapsed > .me-opts {
+    display: none;
+}
+
+/* ═══════════ Стиль «тёмный пергамент» — на всех панелях (Алекс принял 30.11.2026) ═══════════
+   Любая .panel, окно главного меню и крупный вид отряда — в рамке panel_frame; мелкие всплывающие плашки (подсказки,
+   строка сообщения, вызов на поединок, меню по ПКМ, список файлов, колонки редактора армий) — в тонкой рамке panel_thin
+   без угловых ромбов. Все кнопки — плитка btn_tile с состояниями; золотая, зелёная и красная — оттенком. */
+.panel,
+.main-box,
+.army-big-box {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+    background-image: url("Art/panel_frame.png");
+    -unity-slice-left: 28;
+    -unity-slice-top: 28;
+    -unity-slice-right: 28;
+    -unity-slice-bottom: 28;
+    -unity-slice-scale: 0.5px;
+}
+
+.main-menu.is-splash > .main-box,
+.gmj-box {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.log-panel {
+    padding: 11px 13px;
+}
+
+.detail {
+    padding: 12px 14px;
+}
+
+.me-panel {
+    padding: 12px 10px 12px 14px;
+}
+
+.me-optcard {
+    padding: 11px 14px;
+}
+
+.me-toolbar {
+    padding: 9px 10px;
+}
+
+.me-objcard {
+    padding: 12px 14px;
+}
+
+.army-big-box {
+    padding: 13px;
+}
+
+.me-panel.is-collapsed {
+    height: 92px;
+}
+
+/* тонкая рамка — для мелких плашек */
+.tip,
+.toast-text,
+.duel-row,
+.me-ctx,
+.hint-box,
+.army-files,
+.army-col,
+.formation-pop {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+    background-image: url("Art/panel_thin.png");
+    -unity-slice-left: 12;
+    -unity-slice-top: 12;
+    -unity-slice-right: 12;
+    -unity-slice-bottom: 12;
+    -unity-slice-scale: 0.5px;
+}
+
+.tip {
+    padding: 8px 12px;
+}
+
+.toast-text {
+    padding: 8px 18px;
+}
+
+.duel-row {
+    padding: 8px 12px;
+}
+
+.me-ctx {
+    padding: 8px;
+}
+
+.hint-box {
+    padding: 8px 11px;
+}
+
+.army-files {
+    padding: 8px;
+}
+
+.army-col {
+    padding: 8px 10px;
+}
+
+.formation-pop.frame {
+    padding: 7px 10px;
+}
+
+/* кнопки: обычная — тёмная плитка, наведена — светлее, нажата — вдавлена */
+.menu-button,
+.menu-button:hover,
+.menu-button:active,
+.menu-button:focus,
+.menu-close,
+.menu-close:hover,
+.menu-close:active,
+.menu-close:focus,
+.army-btn,
+.army-btn:hover,
+.army-btn:active,
+.army-btn:focus,
+.lineup-mini,
+.lineup-mini:hover,
+.lineup-mini:active,
+.lineup-mini:focus,
+.main-button,
+.main-button:hover,
+.main-button:active,
+.main-button:focus,
+.me-tbtn,
+.me-tbtn:hover,
+.me-tbtn:active,
+.me-tbtn:focus,
+.me-menu-btn,
+.me-menu-btn:hover,
+.me-menu-btn:active,
+.me-menu-btn:focus,
+.gm-btn,
+.gm-btn:hover,
+.gm-btn:active,
+.gm-btn:focus,
+.gmj-close,
+.gmj-close:hover,
+.gmj-close:active,
+.gmj-close:focus,
+.gmj-box .me-btn,
+.gmj-box .me-btn:hover,
+.gmj-box .me-btn:active,
+.gmj-box .me-btn:focus {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+}
+
+.menu-button,
+.menu-close,
+.army-btn,
+.lineup-mini,
+.main-button,
+.me-tbtn,
+.me-menu-btn,
+.gm-btn,
+.gmj-close,
+.gmj-box .me-btn {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #5c4b34;
+}
+
+.menu-button:hover,
+.menu-close:hover,
+.army-btn:hover,
+.lineup-mini:hover,
+.main-button:hover,
+.me-tbtn:hover,
+.me-menu-btn:hover,
+.gm-btn:hover,
+.gmj-close:hover,
+.gmj-box .me-btn:hover {
+    -unity-background-image-tint-color: #7d6645;
+}
+
+.menu-button:active,
+.menu-close:active,
+.army-btn:active,
+.lineup-mini:active,
+.main-button:active,
+.me-tbtn:active,
+.me-menu-btn:active,
+.gm-btn:active,
+.gmj-close:active,
+.gmj-box .me-btn:active {
+    background-image: url("Art/btn_tile_down.png");
+    -unity-background-image-tint-color: #4d3f2b;
+}
+
+.me-btn.is-on,
+.me-tbtn.is-on,
+.gmj-box .me-btn.is-on,
+.me-btn.is-on:hover,
+.me-tbtn.is-on:hover,
+.gmj-box .me-btn.is-on:hover {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    -unity-background-image-tint-color: #a8843c;
+    color: #fff3d0;
+}
+
+/* золотая */
+.army-btn.is-gold,
+.army-btn.is-gold:hover,
+.army-btn.is-gold:active,
+.main-button.is-gold,
+.main-button.is-gold:hover,
+.main-button.is-gold:active,
+.me-make,
+.me-make:hover,
+.me-make:active {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+
+.army-btn.is-gold,
+.main-button.is-gold,
+.me-make {
+    -unity-background-image-tint-color: #e2b65e;
+}
+
+.army-btn.is-gold:hover,
+.main-button.is-gold:hover,
+.me-make:hover {
+    -unity-background-image-tint-color: #f6d88c;
+}
+
+.army-btn.is-gold:active,
+.main-button.is-gold:active,
+.me-make:active {
+    background-image: url("Art/btn_tile_down.png");
+    -unity-background-image-tint-color: #c99a45;
+}
+
+/* зелёная */
+.army-btn.is-green,
+.army-btn.is-green:hover,
+.army-btn.is-green:active,
+.me-test,
+.me-test:hover,
+.me-test:active,
+.me-menu-btn.is-test,
+.me-menu-btn.is-test:hover,
+.me-menu-btn.is-test:active {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+
+.army-btn.is-green,
+.me-test,
+.me-menu-btn.is-test {
+    -unity-background-image-tint-color: #4a8f43;
+}
+
+.army-btn.is-green:hover,
+.me-test:hover,
+.me-menu-btn.is-test:hover {
+    -unity-background-image-tint-color: #5aa852;
+}
+
+.army-btn.is-green:active,
+.me-test:active,
+.me-menu-btn.is-test:active {
+    background-image: url("Art/btn_tile_down.png");
+    -unity-background-image-tint-color: #3d7637;
+}
+
+/* красная */
+.army-btn.is-red,
+.army-btn.is-red:hover,
+.army-btn.is-red:active,
+.me-exit,
+.me-exit:hover,
+.me-exit:active,
+.me-menu-btn.is-exit,
+.me-menu-btn.is-exit:hover,
+.me-menu-btn.is-exit:active {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+
+.army-btn.is-red,
+.me-exit,
+.me-menu-btn.is-exit {
+    -unity-background-image-tint-color: #93382b;
+}
+
+.army-btn.is-red:hover,
+.me-exit:hover,
+.me-menu-btn.is-exit:hover {
+    -unity-background-image-tint-color: #ad4535;
+}
+
+.army-btn.is-red:active,
+.me-exit:active,
+.me-menu-btn.is-exit:active {
+    background-image: url("Art/btn_tile_down.png");
+    -unity-background-image-tint-color: #7a2d22;
+}
+
+/* клавиша на кнопке инструмента редактора — той же плашкой, что на приказах (в углу, значок по центру — не пересекаются) */
+.me-tbtn-key {
+    right: 4px;
+    top: 4px;
+    min-width: 14px;
+    height: 14px;
+    margin: 0;
+    padding: 0 2px;
+    font-size: 10px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: var(--gold);
+    background-color: #15110b;
+    border-width: 1px;
+    border-color: var(--edge);
+    border-radius: 3px;
+}
+
+.me-tbtn.is-on .me-tbtn-name {
+    color: #fff3d0;
+}
+
+/* заголовки окон — золотом, с тонкой чертой под ними */
+.menu-title,
+.me-menu-title,
+.gmj-title,
+.over-title {
+    padding-bottom: 6px;
+    border-bottom-width: 1px;
+    border-color: var(--gold-deep);
+    letter-spacing: 1px;
+}
+
+/* ═══════════ Плитка — и на остальном (Алекс 30.11): пункты списка битв, карточки редактора армий, строки списков,
+   вкладки сторон, таблички над отрядами, лента событий. Цветные кромки (сторона, фракция, «текущая», «опасно»)
+   остаются границей поверх плитки; сама плитка меняет оттенок по состоянию. ═══════════ */
+.menu-item,
+.menu-item:hover,
+.menu-item.is-current {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.menu-item {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #4a3d2b;
+    border-color: rgba(0, 0, 0, 0);
+    padding: 11px 15px;
+}
+
+.menu-item:hover {
+    -unity-background-image-tint-color: #6a573b;
+    border-color: var(--gold);
+}
+
+.menu-item.is-current {
+    -unity-background-image-tint-color: #5f4f37;
+    border-color: var(--gold-deep);
+}
+
+.menu-item.menu-armies,
+.menu-item.menu-open {
+    border-color: var(--gold-deep);
+}
+
+.menu-item.menu-end {
+    -unity-background-image-tint-color: #5a3329;
+    border-color: var(--hp-low);
+}
+
+.menu-item.menu-armies:hover,
+.menu-item.menu-open:hover,
+.menu-item.menu-end:hover {
+    border-color: var(--gold);
+}
+
+.army-card,
+.army-card:hover,
+.army-card.is-on {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.army-card {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #4a3d2b;
+    border-left-color: rgba(0, 0, 0, 0);
+    border-right-color: rgba(0, 0, 0, 0);
+    border-bottom-color: rgba(0, 0, 0, 0);
+    border-radius: 5px;
+}
+
+.army-card:hover {
+    -unity-background-image-tint-color: #5f4f37;
+}
+
+.army-card.is-on {
+    -unity-background-image-tint-color: #77603a;
+}
+
+.army-pick,
+.army-pick:hover,
+.army-pick.is-on {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.army-pick {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #3d3225;
+    border-color: rgba(0, 0, 0, 0);
+    padding: 4px;
+    border-radius: 5px;
+}
+
+.army-pick:hover {
+    -unity-background-image-tint-color: #5f4f37;
+    border-color: var(--gold-deep);
+}
+
+.army-pick.is-on {
+    -unity-background-image-tint-color: #77603a;
+    border-color: var(--gold);
+}
+
+.army-row:hover,
+.army-row.is-on {
+    background-color: rgba(0, 0, 0, 0);
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+}
+
+.army-row:hover {
+    -unity-background-image-tint-color: #4a3d2b;
+}
+
+.army-row.is-on,
+.army-row.is-on:hover {
+    -unity-background-image-tint-color: #77603a;
+    border-color: rgba(0, 0, 0, 0);
+}
+
+.side-tab,
+.side-tab:hover,
+.side-tab.is-on {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.side-tab {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #3b3329;
+    padding: 5px 16px 4px 16px;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+}
+
+.side-tab:hover {
+    -unity-background-image-tint-color: #5c4b34;
+}
+
+.side-tab.is-on {
+    -unity-background-image-tint-color: #6a573b;
+}
+
+.unit-tag,
+.unit-tag.is-selected,
+.unit-tag.is-flee {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.unit-tag {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #3f3426;
+    border-color: rgba(0, 0, 0, 0);
+    border-radius: 4px;
+}
+
+.unit-tag:hover,
+.unit-tag.is-hover {
+    -unity-background-image-tint-color: #5c4b34;
+    border-color: var(--gold-deep);
+}
+
+.unit-tag.has-cmd {
+    border-color: #b8902e;
+}
+
+.unit-tag.is-flee {
+    -unity-background-image-tint-color: #8a3024;
+}
+
+.unit-tag.is-selected {
+    -unity-background-image-tint-color: #77603a;
+    border-color: var(--gold-bright);
+}
+
+.feed-row {
+    background-color: rgba(0, 0, 0, 0);
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #3f3426;
+    border-radius: 4px;
+}
