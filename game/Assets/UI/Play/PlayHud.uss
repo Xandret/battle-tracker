@@ -2906,3 +2906,204 @@
     border-color: var(--gold-deep);
     letter-spacing: 1px;
 }
+
+/* ═══════════ Плитка — и на остальном (Алекс 30.11): пункты списка битв, карточки редактора армий, строки списков,
+   вкладки сторон, таблички над отрядами, лента событий. Цветные кромки (сторона, фракция, «текущая», «опасно»)
+   остаются границей поверх плитки; сама плитка меняет оттенок по состоянию. ═══════════ */
+.menu-item,
+.menu-item:hover,
+.menu-item.is-current {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.menu-item {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #4a3d2b;
+    border-color: rgba(0, 0, 0, 0);
+    padding: 11px 15px;
+}
+
+.menu-item:hover {
+    -unity-background-image-tint-color: #6a573b;
+    border-color: var(--gold);
+}
+
+.menu-item.is-current {
+    -unity-background-image-tint-color: #5f4f37;
+    border-color: var(--gold-deep);
+}
+
+.menu-item.menu-armies,
+.menu-item.menu-open {
+    border-color: var(--gold-deep);
+}
+
+.menu-item.menu-end {
+    -unity-background-image-tint-color: #5a3329;
+    border-color: var(--hp-low);
+}
+
+.menu-item.menu-armies:hover,
+.menu-item.menu-open:hover,
+.menu-item.menu-end:hover {
+    border-color: var(--gold);
+}
+
+.army-card,
+.army-card:hover,
+.army-card.is-on {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.army-card {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #4a3d2b;
+    border-left-color: rgba(0, 0, 0, 0);
+    border-right-color: rgba(0, 0, 0, 0);
+    border-bottom-color: rgba(0, 0, 0, 0);
+    border-radius: 5px;
+}
+
+.army-card:hover {
+    -unity-background-image-tint-color: #5f4f37;
+}
+
+.army-card.is-on {
+    -unity-background-image-tint-color: #77603a;
+}
+
+.army-pick,
+.army-pick:hover,
+.army-pick.is-on {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.army-pick {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #3d3225;
+    border-color: rgba(0, 0, 0, 0);
+    padding: 4px;
+    border-radius: 5px;
+}
+
+.army-pick:hover {
+    -unity-background-image-tint-color: #5f4f37;
+    border-color: var(--gold-deep);
+}
+
+.army-pick.is-on {
+    -unity-background-image-tint-color: #77603a;
+    border-color: var(--gold);
+}
+
+.army-row:hover,
+.army-row.is-on {
+    background-color: rgba(0, 0, 0, 0);
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+}
+
+.army-row:hover {
+    -unity-background-image-tint-color: #4a3d2b;
+}
+
+.army-row.is-on,
+.army-row.is-on:hover {
+    -unity-background-image-tint-color: #77603a;
+    border-color: rgba(0, 0, 0, 0);
+}
+
+.side-tab,
+.side-tab:hover,
+.side-tab.is-on {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.side-tab {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #3b3329;
+    padding: 5px 16px 4px 16px;
+    border-top-left-radius: 5px;
+    border-top-right-radius: 5px;
+}
+
+.side-tab:hover {
+    -unity-background-image-tint-color: #5c4b34;
+}
+
+.side-tab.is-on {
+    -unity-background-image-tint-color: #6a573b;
+}
+
+.unit-tag,
+.unit-tag.is-selected,
+.unit-tag.is-flee {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.unit-tag {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #3f3426;
+    border-color: rgba(0, 0, 0, 0);
+    border-radius: 4px;
+}
+
+.unit-tag:hover,
+.unit-tag.is-hover {
+    -unity-background-image-tint-color: #5c4b34;
+    border-color: var(--gold-deep);
+}
+
+.unit-tag.has-cmd {
+    border-color: #b8902e;
+}
+
+.unit-tag.is-flee {
+    -unity-background-image-tint-color: #8a3024;
+}
+
+.unit-tag.is-selected {
+    -unity-background-image-tint-color: #77603a;
+    border-color: var(--gold-bright);
+}
+
+.feed-row {
+    background-color: rgba(0, 0, 0, 0);
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #3f3426;
+    border-radius: 4px;
+}
