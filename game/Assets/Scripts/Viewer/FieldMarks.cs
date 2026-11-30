@@ -7,7 +7,8 @@
 //    Тела, кровь, брошенное оружие бегущих и щепки копья при сшибке рисует MenView — здесь их нет.
 // 3. Пыль — клубы из-под ног бегущих и копыт скачущих; живёт секунды, считается от показанного мига (без памяти).
 // Туман войны: следы и пыль оставляют только те отряды, кого видит сторона-зритель (BattleViewer.ViewSide).
-// Слои: земля 0, обломки 2, (постройки 3, кровь 4, павшие 5–6), пыль 7, (туман 8, кони 9, бойцы 10).
+// Слои: земля 0, обломки 1 (вместе с тенями построек; стены 2 и башни 3 их закрывают), (кровь 4, павшие 5–6), пыль 7,
+// (туман 8, кони 9, бойцы 10).
 using System;
 using System.Collections.Generic;
 using UnityEngine;
@@ -63,7 +64,7 @@ namespace Journal.Viewer
             var sh = Shader.Find("Journal/FieldMarks");
             if (sh == null) { enabled = false; return; }
             var mat = new Material(sh);
-            debrisMesh = Layer("Обломки", mat, 2, out debrisR);
+            debrisMesh = Layer("Обломки", mat, 1, out debrisR);
             dustMesh = Layer("Пыль", mat, 7, out _);
         }
         Mesh Layer(string name, Material mat, int order, out MeshRenderer r)

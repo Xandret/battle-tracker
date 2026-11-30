@@ -11,6 +11,13 @@ namespace Journal.Viewer
 {
     public static class MiniatureLook
     {
+        // свет и цвет кадра (Г145): земля стала темнее — контраста и цвета больше, края кадра затемняем и размываем слабее,
+        // чтобы общий план читался как игра, а не как снимок макета
+        const float Contrast = 16f;      // было 12
+        const float Saturation = 10f;    // было 5
+        const float Exposure = 0.08f;    // было 0,03: компенсирует потемневшую землю
+        const float VignetteK = 0.22f;   // было 0,3
+        const float TiltMaxPx = 3f;      // наибольшее размытие края кадра, px при 1080 px высоты; было 5
         static Volume volume;
         static bool on = true;
 
@@ -32,11 +39,11 @@ namespace Journal.Viewer
                 volume.isGlobal = true; volume.priority = 10;
                 var p = ScriptableObject.CreateInstance<VolumeProfile>();
                 var ca = p.Add<ColorAdjustments>(true);
-                ca.contrast.Override(12f); ca.saturation.Override(5f); ca.postExposure.Override(0.03f);
+                ca.contrast.Override(Contrast); ca.saturation.Override(Saturation); ca.postExposure.Override(Exposure);
                 var wb = p.Add<WhiteBalance>(true);
                 wb.temperature.Override(4f); wb.tint.Override(3f);   // теплее, но трава не в жёлтое
                 var vg = p.Add<Vignette>(true);
-                vg.intensity.Override(0.3f); vg.smoothness.Override(0.5f); vg.rounded.Override(false);
+                vg.intensity.Override(VignetteK); vg.smoothness.Override(0.5f); vg.rounded.Override(false);
                 volume.sharedProfile = p;
             }
             Apply();
@@ -46,7 +53,7 @@ namespace Journal.Viewer
         {
             if (volume != null) volume.weight = on ? 1 : 0;
             Shader.SetGlobalFloat("_JTilt", on ? 1 : 0);
-            Shader.SetGlobalFloat("_JTiltPx", 5f * near);
+            Shader.SetGlobalFloat("_JTiltPx", TiltMaxPx * near);
         }
 
         // вблизи (в кадре меньше ~20 м по высоте) размытие краёв сходит на нет: бой бойцов должен читаться по всему кадру
