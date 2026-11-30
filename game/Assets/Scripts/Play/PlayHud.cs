@@ -24,8 +24,8 @@ namespace Journal.Play
         readonly Dictionary<Mover, Tag> tagOf = new Dictionary<Mover, Tag>();
         float lastDockH; int dockStable;                        // первый кадр — когда низ панелей (карточки) устоялся
         readonly List<(Tag t, Rect r)> placed = new List<(Tag, Rect)>();
-        VisualElement root, hud, progressFill, speedGroup, detail, detailRows, ordersBar, sideTabs, cardsRow, tip, toast, over, logPanel, powerSeg1, powerSeg2;
-        Label turnNumber, phaseText, phaseSub, detailName, detailType, detailOrder, detailPlan, tipName, tipLine1, tipLine2, toastText, overTitle, overSub, logTitle, powerName1, powerName2;
+        VisualElement root, hud, powerBox, notices, progressFill, speedGroup, detail, detailRows, ordersBar, sideTabs, cardsRow, tip, toast, over, logPanel, powerSeg1, powerSeg2;
+        Label turnNumber, phaseText, phaseSub, detailName, detailType, detailOrder, detailPlan, tipName, tipLine1, tipLine2, toastText, overTitle, overSub, logTitle, powerName1, powerName2, powerNum1, powerNum2;
         Button goButton, pauseButton, speed1, speed2, speed4, againButton, menuButton, menuClose;
         VisualElement menu, menuList; Label menuStatus;
         LineupPanel lineup;                 // состав битвы из сохранения трекера (Г98)
@@ -46,7 +46,7 @@ namespace Journal.Play
         sealed class Tag { public VisualElement Root; public Label Men, Name, Cmd; public Icon Kind, State; }
         sealed class Card
         {
-            public VisualElement Root, HpFill, MoFill; public Label Men, Flag, Ai; public Icon Order, State;
+            public VisualElement Root, HpFill, MoFill; public Label Men, Flag, Ai; public Icon Order, State; public string FlagText = "";
         }
 
         // Start, а не OnEnable: корень UIDocument строится в его OnEnable — к Start он уже есть
@@ -59,7 +59,8 @@ namespace Journal.Play
             turnNumber = root.Q<Label>("turnNumber"); phaseText = root.Q<Label>("phaseText"); phaseSub = root.Q<Label>("phaseSub");
             progressFill = root.Q("progressFill"); goButton = root.Q<Button>("goButton"); speedGroup = root.Q("speedGroup");
             pauseButton = root.Q<Button>("pauseButton"); speed1 = root.Q<Button>("speed1"); speed2 = root.Q<Button>("speed2"); speed4 = root.Q<Button>("speed4");
-            powerSeg1 = root.Q("powerSeg1"); powerSeg2 = root.Q("powerSeg2"); powerName1 = root.Q<Label>("powerName1"); powerName2 = root.Q<Label>("powerName2");
+            powerSeg1 = root.Q("powerSeg1"); powerSeg2 = root.Q("powerSeg2"); powerName1 = root.Q<Label>("powerName1"); powerName2 = root.Q<Label>("powerName2"); powerNum1 = root.Q<Label>("powerNum1"); powerNum2 = root.Q<Label>("powerNum2");
+            powerBox = root.Q("power"); notices = root.Q("notices");
             logPanel = root.Q("logPanel"); logTitle = root.Q<Label>("logTitle");
             detail = root.Q("detail"); detailRows = root.Q("detailRows"); detailIcon = root.Q<Icon>("detailIcon");
             detailName = root.Q<Label>("detailName"); detailType = root.Q<Label>("detailType"); detailOrder = root.Q<Label>("detailOrder"); detailPlan = root.Q<Label>("detailPlan");
@@ -320,10 +321,14 @@ namespace Journal.Play
             ordersBar.Clear(); orderBtn.Clear(); formBtn.Clear();
             VisualElement Btn(string kind, string label, string key, System.Action act, string tipText)
             {
+                // значок и ярлык клавиши — в одном ряду (значок слева, клавиша в правом углу), название — строкой ниже:
+                // всё в потоке раскладки, поэтому «ПКМ» не ложится на значок ни при каком масштабе окна
                 var b = new VisualElement(); b.AddToClassList("order-btn");
-                var ic = new Icon(kind); ic.AddToClassList("order-icon"); b.Add(ic);
-                var l = new Label(label); l.AddToClassList("order-label"); b.Add(l);
-                if (key != null) { var k = new Label(key); k.AddToClassList("order-key"); b.Add(k); }
+                var top = new VisualElement(); top.AddToClassList("order-top"); top.pickingMode = PickingMode.Ignore; b.Add(top);
+                var ic = new Icon(kind); ic.AddToClassList("order-icon"); top.Add(ic);
+                if (key != null) { var k = new Label(key); k.AddToClassList("order-key"); k.pickingMode = PickingMode.Ignore; top.Add(k); }
+                else b.AddToClassList("no-key");
+                var l = new Label(label); l.AddToClassList("order-label"); l.pickingMode = PickingMode.Ignore; b.Add(l);
                 b.tooltip = tipText;
                 if (act != null) b.RegisterCallback<ClickEvent>(_ => act());
                 return b;
@@ -408,6 +413,8 @@ namespace Journal.Play
                 feed.Clear(); feedFrame = -1; pairShown.Clear();
                 fittedFor = null; dockStable = 0; lastDockH = -1;
             }
+            float ny = powerBox.worldBound.yMax;   // всплывающая строка и поединки — сразу под верхней панелью, какой бы высоты она ни была
+            notices.style.top = float.IsNaN(ny) || ny <= 0 ? 118 : ny + 6;
             Frame();
             Tags();
             bool orders = pc.Phase == PlayPhase.Orders, showing = pc.Phase == PlayPhase.Showing;
@@ -454,7 +461,8 @@ namespace Journal.Play
             float share = (float)(a + b <= 0 ? 0.5 : a / (a + b));
             powerSeg1.style.width = Length.Percent(100 * share); powerSeg2.style.width = Length.Percent(100 * (1 - share));
             string N(int sd, double v) => pc.ViewSide > 0 && pc.ViewSide != sd ? $"видно ≈ {System.Math.Round(v / 100) * 100:0}" : $"{v:0}";
-            powerName1.text = $"{s.Name(sides[0])} · {N(sides[0], a)}"; powerName2.text = $"{N(sides[1], b)} · {s.Name(sides[1])}";
+            // число — отдельной подписью: длинное имя стороны сокращается многоточием, число видно всегда
+            powerName1.text = s.Name(sides[0]); powerNum1.text = N(sides[0], a); powerNum2.text = N(sides[1], b); powerName2.text = s.Name(sides[1]);
         }
 
         // ── поединки (Г108): вызовы — «принять / отказаться»; идущий поединок — полоса сверху с ранами и «к поединку» ──
@@ -464,7 +472,7 @@ namespace Journal.Play
             if (duelBox == null)
             {
                 duelBox = new VisualElement(); duelBox.AddToClassList("duel-box"); duelBox.pickingMode = PickingMode.Ignore;
-                hud.Add(duelBox);
+                notices.Add(duelBox);
             }
             var bt = pc.Battle; var sb = new System.Text.StringBuilder();
             bool orders = pc.Phase == PlayPhase.Orders;
@@ -594,7 +602,8 @@ namespace Journal.Play
                 bool present = PlayController.Present(m);
                 c.Root.EnableInClassList("is-out", !present);
                 string flag = m.Gone ? "УШЁЛ" : u.Status == "destroyed" || u.Soldiers <= 0 ? "УНИЧТОЖЕН" : m.Fleeing ? (m.RallyPending ? "СПЛАЧИВАЮТ" : "БЕЖИТ") : u.Morale <= 0 ? "СЛОМЛЕН" : u.Morale < 20 ? "ДРОГНУЛ" : "";
-                c.Flag.text = flag; c.Flag.EnableInClassList("hidden", flag == "");
+                c.FlagText = flag; c.Flag.text = flag; c.Flag.EnableInClassList("hidden", flag == "");
+                c.Root.EnableInClassList("is-flagged", flag != "");   // флаг встаёт на место имени (USS), в мини-карточке — красная рамка
                 var o = s.OrderOf(m);
                 c.Order.Kind = o == null ? "hold" : OrderIcon(o);
                 c.Order.EnableInClassList("is-new", s.Pending.ContainsKey(m));
@@ -606,7 +615,7 @@ namespace Journal.Play
         }
         void BuildCards(List<Mover> units)
         {
-            foreach (var c0 in cards.Values) foreach (var e in c0.Root.Children()) hints.Remove(e);   // подсказки старых карточек
+            foreach (var c0 in cards.Values) c0.Root.Query<VisualElement>().ForEach(e => hints.Remove(e));   // подсказки старых карточек (и вложенных значков)
             foreach (var c0 in cards.Values) hints.Remove(c0.Root);
             cardsRow.Clear(); cards.Clear();
             bool compact = units.Count > 10;   // много отрядов — мини-карточки в несколько рядов
@@ -617,20 +626,26 @@ namespace Journal.Play
                 var c = new Card { Root = new VisualElement() };
                 c.Root.AddToClassList("card");
                 var stripe = new VisualElement(); stripe.AddToClassList("card-stripe"); stripe.AddToClassList("side-" + PlayController.SideOf(m)); c.Root.Add(stripe);
-                var ic = new Icon(Icon.OfType(pc.Game.Tpl.TryGetValue(m, out var tpl) ? tpl : "", m.P.U.Type)); ic.AddToClassList("card-icon"); c.Root.Add(ic);
+                // верх: приказ — род войск — состояние, каждый в своей ячейке; ниже имя (или флаг «БЕЖИТ» на его месте),
+                // бойцы с меткой «ИИ» рядом, полосы. Ничего не стоит поверх другого — всё в потоке раскладки
+                var top = new VisualElement(); top.AddToClassList("card-top"); c.Root.Add(top);
+                c.Order = new Icon("hold"); c.Order.AddToClassList("card-order"); c.Order.pickingMode = PickingMode.Position; top.Add(c.Order);   // значок ловит мышь — у приказа своя подсказка
+                var ic = new Icon(Icon.OfType(pc.Game.Tpl.TryGetValue(m, out var tpl) ? tpl : "", m.P.U.Type)); ic.AddToClassList("card-icon"); top.Add(ic);
+                var slot = new VisualElement(); slot.AddToClassList("card-slot"); top.Add(slot);
+                c.State = new Icon(""); c.State.AddToClassList("card-state"); slot.Add(c.State);
                 var name = new Label(m.P.U.Name); name.AddToClassList("card-name"); c.Root.Add(name);
-                c.Men = new Label(); c.Men.AddToClassList("card-men"); c.Root.Add(c.Men);
+                c.Flag = new Label(); c.Flag.AddToClassList("card-flag"); c.Flag.AddToClassList("hidden"); c.Root.Add(c.Flag);
+                var foot = new VisualElement(); foot.AddToClassList("card-foot"); c.Root.Add(foot);
+                c.Men = new Label(); c.Men.AddToClassList("card-men"); foot.Add(c.Men);
+                c.Ai = new Label("ИИ"); c.Ai.AddToClassList("card-ai"); c.Ai.AddToClassList("hidden"); foot.Add(c.Ai);
                 var hp = new VisualElement(); hp.AddToClassList("bar"); c.HpFill = new VisualElement(); c.HpFill.AddToClassList("bar-fill"); hp.Add(c.HpFill); c.Root.Add(hp);
                 var mo = new VisualElement(); mo.AddToClassList("bar"); c.MoFill = new VisualElement(); c.MoFill.AddToClassList("bar-fill"); c.MoFill.AddToClassList("morale"); mo.Add(c.MoFill); c.Root.Add(mo);
-                c.Order = new Icon("hold"); c.Order.AddToClassList("card-order"); c.Root.Add(c.Order);
-                c.State = new Icon(""); c.State.AddToClassList("card-state"); c.Root.Add(c.State);
-                c.Flag = new Label(); c.Flag.AddToClassList("card-flag"); c.Root.Add(c.Flag);
-                c.Ai = new Label("ИИ"); c.Ai.AddToClassList("card-ai"); c.Ai.AddToClassList("hidden"); c.Root.Add(c.Ai);
                 var mm = m;
                 c.Root.RegisterCallback<ClickEvent>(e => { if (e.ctrlKey) pc.Toggle(mm); else pc.Select(mm); if (e.clickCount >= 2) pc.FocusOn(mm); });   // Ctrl — к группе; двойной — камера к отряду
                 c.Root.RegisterCallback<PointerEnterEvent>(_ => pc.UiHover = mm);
                 c.Root.RegisterCallback<PointerLeaveEvent>(_ => { if (pc.UiHover == mm) pc.UiHover = null; });
-                Hint(c.Root, () => $"{mm.P.U.Name}: {mm.P.U.Soldiers:0} бойцов, БД {mm.P.U.Morale:0} — {Units.MoraleStage(mm.P.U.Morale).Label}.\nЩелчок — выбрать, Ctrl — добавить к группе, двойной — камера к отряду.");
+                var cc = c;
+                Hint(c.Root, () => $"{mm.P.U.Name}: {mm.P.U.Soldiers:0} бойцов, БД {mm.P.U.Morale:0} — {Units.MoraleStage(mm.P.U.Morale).Label}{(cc.FlagText != "" ? " · " + cc.FlagText.ToLowerInvariant() : "")}.\nЩелчок — выбрать, Ctrl — добавить к группе, двойной — камера к отряду.");
                 Hint(hp, () => $"Бойцы: {mm.P.U.Soldiers:0} из {(pc.Game.StartMen.TryGetValue(mm, out var s0) ? s0 : mm.P.U.Soldiers):0} в начале битвы");
                 Hint(mo, () => $"Боевой дух: {mm.P.U.Morale:0} — {Units.MoraleStage(mm.P.U.Morale).Label}");
                 Hint(c.Order, () => $"Приказ: {OrderText(pc.Session.OrderOf(mm))}" + (pc.Session.Pending.ContainsKey(mm) ? " (новый, уйдёт по «Ход!»)" : ""));
@@ -886,7 +901,11 @@ namespace Journal.Play
             tipLine2.text = m.Fleeing ? "бежит" : $"БД {u.Morale:0} — {Units.MoraleStage(u.Morale).Label}";
             var mp = Mouse.current?.position.ReadValue() ?? Vector2.zero;
             var pos = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mp.x, Screen.height - mp.y));
-            tip.style.left = pos.x + 18; tip.style.top = pos.y + 14;
+            // у правого и нижнего края подсказка переворачивается на другую сторону от мыши, а не уходит за экран
+            float tw = float.IsNaN(tip.resolvedStyle.width) ? 200 : tip.resolvedStyle.width, tph = float.IsNaN(tip.resolvedStyle.height) ? 60 : tip.resolvedStyle.height;
+            var size = root.layout.size;
+            tip.style.left = Mathf.Max(6, pos.x + 18 + tw > size.x - 6 ? pos.x - tw - 12 : pos.x + 18);
+            tip.style.top = Mathf.Max(6, pos.y + 14 + tph > size.y - 6 ? pos.y - tph - 10 : pos.y + 14);
         }
 
         // ── кадр: панели занимают верх и низ экрана — камера кадрирует бой в остаток; в начале битвы — оба войска ──
@@ -894,7 +913,7 @@ namespace Journal.Play
         {
             if (viewer == null || root.panel == null || float.IsNaN(root.layout.height) || root.layout.height <= 0) return;
             float k = Screen.height / root.layout.height;   // пикселей экрана на единицу панели
-            float top = topBar.worldBound.yMax * k, bottom = (root.layout.height - bottomDock.worldBound.yMin) * k;
+            float top = powerBox.worldBound.yMax * k, bottom = (root.layout.height - bottomDock.worldBound.yMin) * k;
             if (float.IsNaN(top) || float.IsNaN(bottom)) return;
             viewer.Insets = new Vector4(0, top + 8, 0, bottom + 8);
             if (fittedFor == pc.Game) return;
@@ -943,8 +962,11 @@ namespace Journal.Play
                 if (!m.Fleeing || m.RallyPending) top = Mathf.Max(top, viewer.MapToScreen(Journal.Viewer.Banners.Base(x, y, hd, Mathf.Min(bd, (float)m.P.Fp.Depth))).y + Journal.Viewer.Banners.TopPx(ppm) + 2);
                 var pp = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(sx, Screen.height - top));
                 // таблички соседей не налезают: занятое место — выше, пока не свободно
-                float w = float.IsNaN(t.Root.resolvedStyle.width) ? 60 : t.Root.resolvedStyle.width, th = 20, ty = pp.y - 4;
-                for (int guard = 0; guard < 8; guard++)
+                // ширина и высота — настоящие (после раскладки), с зазором по бокам; попыток — сколько табличек уже стоит:
+                // в плотной толпе (десятки отрядов рядом) табличка находит свободную ступень, а не ложится на соседа
+                float w = (float.IsNaN(t.Root.resolvedStyle.width) || t.Root.resolvedStyle.width < 1 ? 60 : t.Root.resolvedStyle.width) + 4;
+                float th = float.IsNaN(t.Root.resolvedStyle.height) || t.Root.resolvedStyle.height < 1 ? 20 : t.Root.resolvedStyle.height, ty = pp.y - 4;
+                for (int guard = 0; guard <= placed.Count; guard++)
                 {
                     var r = new Rect(pp.x - w / 2, ty - th, w, th);
                     bool hit = false;

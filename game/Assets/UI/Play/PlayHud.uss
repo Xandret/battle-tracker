@@ -70,7 +70,7 @@
 }
 
 .phase-block {
-    width: 260px;
+    width: 330px;
     margin-right: 14px;
 }
 
@@ -82,9 +82,8 @@
 .phase-sub {
     font-size: 11px;
     color: var(--ink-dim);
-    white-space: normal;   /* длинная подсказка — в две строки, а не под кнопку «Ход!» */
-    max-height: 30px;
-    overflow: hidden;
+    white-space: normal;   /* длинная подсказка переносится целиком: блок растёт вниз, строки не обрезаются */
+    min-height: 28px;      /* две строки — чтобы панель не прыгала между короткой и длинной подсказкой */
 }
 
 .progress {
@@ -157,25 +156,42 @@
 .power {
     flex-direction: row;
     align-items: center;
+    width: 660px;
+    max-width: 96%;
     margin-top: 6px;
     padding: 3px 10px;
 }
 
 .power-name {
+    flex-grow: 1;
+    flex-shrink: 1;
+    flex-basis: 0;
     font-size: 12px;
     -unity-font-style: bold;
-    width: 110px;
+    overflow: hidden;          /* длинное имя стороны — с многоточием, а не поверх полосы сил */
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .power-name.right {
     -unity-text-align: middle-right;
 }
 
+.power-num {
+    flex-shrink: 0;
+    margin: 0 6px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    color: var(--gold-bright);
+    white-space: nowrap;
+}
+
 .power-bar {
     flex-direction: row;
-    width: 300px;
+    flex-shrink: 0;
+    width: 220px;
     height: 10px;
-    margin: 0 8px;
+    margin: 0 4px;
     border-width: 1px;
     border-color: var(--edge-dark);
 }
@@ -196,7 +212,7 @@
 .log-panel {
     position: absolute;
     right: 10px;
-    top: 104px;
+    top: 10px;
     width: 340px;
     max-height: 60%;
     padding: 8px 10px;
@@ -241,6 +257,11 @@
     height: 40px;
     margin-right: 10px;
     color: var(--gold-bright);
+}
+
+.detail-titles {
+    flex-grow: 1;
+    flex-shrink: 1;   /* длинное имя переносится внутри панели, а не вылезает за рамку */
 }
 
 .detail-name {
@@ -349,8 +370,9 @@
 }
 
 .cards-row.is-compact .card-ai {
-    top: 2px;
-    right: 2px;
+    margin-left: 2px;
+    padding: 0 1px;
+    font-size: 8px;
 }
 
 .log-line.is-ai {
@@ -358,14 +380,13 @@
 }
 
 .card-ai {
-    position: absolute;
-    right: 4px;
-    top: 54px;
+    flex-shrink: 0;
+    margin: 0 0 0 4px;
+    padding: 0 2px;
     font-size: 9px;
     -unity-font-style: bold;
     color: #9fb8d8;
     background-color: rgba(20, 30, 45, 0.85);
-    padding: 0 2px;
     border-radius: 2px;
 }
 
@@ -384,17 +405,17 @@
 
 .orders-bar {
     flex-direction: row;
+    flex-wrap: wrap;            /* узкое окно — приказы в два ряда, а не друг на друге */
+    justify-content: center;
     padding: 3px;
     margin-bottom: 4px;
 }
 
 .order-btn {
-    width: 58px;
-    height: 46px;
-    margin: 0 2px;
-    padding: 0;
-    align-items: center;
-    justify-content: center;
+    width: 74px;
+    height: 56px;
+    margin: 2px;
+    padding: 4px 5px 3px 5px;
     background-color: var(--panel-2);
     border-width: 1px;
     border-color: var(--edge-dark);
@@ -415,6 +436,8 @@
 /* ряд строев над панелью приказов (Г101, Г106) */
 .formation-pop {
     flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
     padding: 3px 6px;
     margin-bottom: 4px;
@@ -440,12 +463,12 @@
 }
 
 .formation-btn {
-    width: 66px;
+    width: 78px;
 }
 
 .formation-sep {
     width: 1px;
-    height: 52px;
+    height: 60px;
     margin: 0 6px;
     background-color: var(--edge-dark);
 }
@@ -454,7 +477,21 @@
     color: var(--ink-faint);
 }
 
-.order-btn.is-soon .order-icon {
+.order-btn.is-soon /* верх кнопки приказа: значок слева, ярлык клавиши справа — оба в потоке раскладки, наложиться не могут;
+   название — отдельной строкой под ними */
+.order-top {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    height: 26px;
+    flex-shrink: 0;
+}
+
+.order-btn.no-key > .order-top {
+    justify-content: center;
+}
+
+.order-icon {
     opacity: 0.5;
 }
 
@@ -463,47 +500,60 @@
 }
 
 .order-icon {
-    width: 22px;
-    height: 22px;
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
     color: var(--ink);
 }
 
 .order-label {
-    font-size: 10px;
+    margin: 2px 0 0 0;
+    padding: 0;
+    font-size: 11px;
     color: var(--ink-dim);
-    margin-top: 2px;
+    -unity-text-align: middle-center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .order-key {
-    position: absolute;
-    top: 2px;
-    right: 4px;
+    flex-shrink: 0;
+    min-width: 16px;
+    height: 15px;
+    margin: 0;
+    padding: 0 3px;
     font-size: 10px;
     -unity-font-style: bold;
+    -unity-text-align: middle-center;
     color: var(--gold);
+    background-color: #15110b;
+    border-width: 1px;
+    border-color: var(--edge);
+    border-radius: 3px;
+    white-space: nowrap;
 }
 
 /* поединки (Г108): вызовы и идущий поединок — под верхней панелью */
 .duel-box {
-    position: absolute;
-    top: 150px;
-    left: 0;
-    right: 0;
     align-items: center;
 }
 
 .duel-row {
     flex-direction: row;
     align-items: center;
+    max-width: 90%;
     padding: 6px 10px;
-    margin-bottom: 4px;
+    margin-top: 4px;
 }
 
 .duel-row Label {
+    flex-shrink: 1;
     color: var(--gold-bright);
     font-size: 13px;
     -unity-font-style: bold;
     margin-right: 10px;
+    white-space: normal;
 }
 
 /* всплывающая подсказка (Г116а) */
@@ -632,10 +682,10 @@
 }
 
 .card {
-    width: 84px;
-    height: 104px;
+    width: 88px;
+    height: 108px;
     margin: 0 3px;
-    padding: 6px 4px 4px 4px;
+    padding: 7px 4px 4px 4px;
     background-color: #2b241a;
     border-width: 2px;
     border-color: #4b3b22;
@@ -674,21 +724,57 @@
     background-color: var(--side2);
 }
 
+/* верх карточки: приказ, род войск, состояние — в ряд, каждый в своей ячейке */
+.card-top {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    height: 30px;
+    flex-shrink: 0;
+}
+
+.card-slot {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+}
+
+.card-foot {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+}
+
+.card.is-flagged {
+    border-color: #b0402e;
+    background-color: #3a1f1a;
+}
+
+.card.is-flagged > .card-name {
+    display: none;   /* «БЕЖИТ», «СЛОМЛЕН» встают на место имени, а не поверх значка; имя — в подсказке */
+}
+
 .card-icon {
     width: 30px;
     height: 30px;
-    align-self: center;
+    flex-shrink: 0;
     color: var(--ink);
 }
 
 .card-name {
     height: 26px;
+    margin: 0;
+    padding: 0;
     font-size: 10px;
     -unity-text-align: middle-center;
     white-space: normal;
+    overflow: hidden;
 }
 
 .card-men {
+    margin: 0;
+    padding: 0;
     font-size: 13px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
@@ -716,11 +802,9 @@
 }
 
 .card-order {
-    position: absolute;
-    top: 6px;
-    left: 5px;
     width: 18px;
     height: 18px;
+    flex-shrink: 0;
     color: var(--ink-dim);
 }
 
@@ -729,24 +813,22 @@
 }
 
 .card-state {
-    position: absolute;
-    top: 6px;
-    right: 5px;
     width: 18px;
     height: 18px;
     color: #e0806a;
 }
 
 .card-flag {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 22px;
-    font-size: 10px;
+    height: 26px;
+    margin: 0;
+    padding: 0;
+    font-size: 9px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     color: #f2e6cc;
     background-color: rgba(150, 45, 32, 0.9);
+    border-radius: 2px;
+    overflow: hidden;
 }
 
 /* ── подсказка над отрядом, всплывающая строка, конец битвы ── */
@@ -764,11 +846,17 @@
     color: var(--ink-dim);
 }
 
-.toast {
+/* всплывающая строка и поединки — столбиком под верхней панелью (верх задаёт PlayHud по её нижнему краю),
+   поэтому не налезают ни на неё, ни друг на друга, какой бы высоты она ни была */
+.notices {
     position: absolute;
     top: 118px;
     left: 0;
     right: 0;
+    align-items: center;
+}
+
+.toast {
     align-items: center;
 }
 
@@ -886,9 +974,12 @@
 }
 
 .tag-men {
+    margin: 0;
+    padding: 0;
     font-size: 11px;
     -unity-font-style: bold;
     color: var(--ink);
+    white-space: nowrap;
 }
 
 .tag-name {
@@ -1030,10 +1121,16 @@
     height: 22px;
 }
 
+.cards-row.is-compact .card-top {
+    height: 22px;
+    justify-content: center;
+}
+
 .cards-row.is-compact .card-name,
 .cards-row.is-compact .card-order,
-.cards-row.is-compact .card-state {
-    display: none;
+.cards-row.is-compact .card-slot,
+.cards-row.is-compact .card-flag {
+    display: none;   /* в мини-карточке состояние — красной рамкой (is-flagged) и в подсказке */
 }
 
 .cards-row.is-compact .card-men {
@@ -1043,11 +1140,6 @@
 .cards-row.is-compact .bar {
     height: 3px;
     margin-top: 2px;
-}
-
-.cards-row.is-compact .card-flag {
-    top: 14px;
-    font-size: 8px;
 }
 
 /* ── сводка хода справа ── */

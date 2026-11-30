@@ -25,10 +25,12 @@
             </ui:VisualElement>
             <ui:VisualElement name="power" class="power panel">
                 <ui:Label name="powerName1" text="" class="power-name" />
+                <ui:Label name="powerNum1" text="" class="power-num" />
                 <ui:VisualElement class="power-bar">
                     <ui:VisualElement name="powerSeg1" class="power-seg side-1" />
                     <ui:VisualElement name="powerSeg2" class="power-seg side-2" />
                 </ui:VisualElement>
+                <ui:Label name="powerNum2" text="" class="power-num" />
                 <ui:Label name="powerName2" text="" class="power-name right" />
             </ui:VisualElement>
         </ui:VisualElement>
@@ -42,7 +44,7 @@
         <ui:VisualElement name="detail" class="detail panel hidden">
             <ui:VisualElement class="detail-head">
                 <play:Icon name="detailIcon" kind="infantry" class="detail-icon" />
-                <ui:VisualElement>
+                <ui:VisualElement class="detail-titles">
                     <ui:Label name="detailName" text="" class="detail-name" />
                     <ui:Label name="detailType" text="" class="detail-type" />
                 </ui:VisualElement>
@@ -64,8 +66,10 @@
             <ui:Label name="tipLine2" text="" class="tip-line" />
         </ui:VisualElement>
 
-        <ui:VisualElement name="toast" class="toast hidden" picking-mode="Ignore">
-            <ui:Label name="toastText" text="" class="toast-text panel" />
+        <ui:VisualElement name="notices" class="notices" picking-mode="Ignore">
+            <ui:VisualElement name="toast" class="toast hidden" picking-mode="Ignore">
+                <ui:Label name="toastText" text="" class="toast-text panel" />
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:Button name="menuButton" text="Битвы" class="menu-button" />
