@@ -3171,6 +3171,19 @@
 .hud.is-over .bottom-dock,
 .hud.is-over .detail,
 .hud.is-over .feed,
+.hud.is-over .log-panel,
 .hud.is-over .tags {
+    display: none;
+}
+
+/* сводка хода — в прокрутке: длинная не режется нижней кромкой панели (кадр p8_over сборки 0.3.31) */
+.log-panel > .sum-scroll {
+    flex-grow: 0;
+    flex-shrink: 1;
+    min-height: 60px;
+}
+
+.log-panel.is-collapsed > .sum-scroll,
+.log-panel.is-details > .sum-scroll {
     display: none;
 }
