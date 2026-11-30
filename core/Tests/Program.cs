@@ -450,6 +450,7 @@ if (args.Length > 0 && args[0] == "calc")
     return 0;
 }
 if (args.Length > 0 && args[0] == "cav") { if (args.Contains("own")) Rules.Base.Move.HorseBodyOwnCourseInMelee = true; Polygon.CavProbe(args[1]); return 0; }
+if (Environment.GetEnvironmentVariable("PROF") == "1") AppDomain.CurrentDomain.ProcessExit += (_, __) => Console.Error.WriteLine("PROF " + string.Join(" ", Enumerable.Range(0, 18).Select(i => i + ":" + Prof.Sec(i).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))));
 if (args.Length > 0 && args[0] == "smooth")
 {
     if (Environment.GetEnvironmentVariable("OWN_MELEE") == "1") Rules.Base.Move.HorseBodyOwnCourseInMelee = true;
