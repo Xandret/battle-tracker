@@ -43,6 +43,7 @@ namespace BattleCore
         // Б2 (Г83): с кем бьётся (враг в досягаемости, null — ни с кем), когда последний раз ударил и когда принял удар на
         // щит (часы боя, NaN — не было) — для рисунка; NextSwing, SwingN — ритм ударов
         public Man Foe;
+        public bool Shifted;   // Г144: передан цепочкой в соседнюю колонну — идёт туда шагом (Men.ReseatInFight)
         public double SwingAt = double.NaN, ParryAt = double.NaN, NextSwing = double.NaN;
         public int SwingN;
         // Г90: сбит с ног натиском — лежит ещё DownLeft с (не идёт, не бьёт, его перешагивают); DownAt — когда сбит (часы боя)
@@ -256,7 +257,7 @@ namespace BattleCore
                             var pick = src.Where(x => !(x.Fig == sf && x.Row == front))
                                 .OrderBy(x => x.Fig == sf ? 0 : 1).ThenByDescending(x => x.Fig == sf ? x.Row : 0)
                                 .ThenBy(x => (x.X - tf.X) * (x.X - tf.X) + (x.Y - tf.Y) * (x.Y - tf.Y)).ThenBy(x => x.Id).Take(cnt).ToList();
-                            foreach (var man in pick) { src.Remove(man); members[to].Add(man); }
+                            foreach (var man in pick) { src.Remove(man); members[to].Add(man); man.Shifted = true; }
                         }
                         // по ходу потока: колонна сперва принимает, потом отдаёт — своих задних, а не хватит — и принятых
                         for (int i = 0; i < n - 1; i++) if (flow[i] > 0) Give(ord[a + i], ord[a + i + 1], flow[i]);

@@ -369,7 +369,8 @@ namespace BattleCore
                     // в полную силу: мгновенного подтягивания у тел нет, так что «далёкий — трусцой» тут не нужен
                     // колонна в охвате идёт к своему месту у врага — бойцы бегут с ней, пересадка шагом тут не к месту: якорь
                     // впереди на AnchorLeadM, и «далеко от места» не кончалось бы, пока колонна идёт
-                    if (man.Reseat && (s.Wrap || s.Returning)) man.Reseat = false;
+                    if (!man.Reseat || m.Fleeing) man.Shifted = false;
+                    if (man.Reseat && (s.Wrap && !(MR.ReseatInFight && man.Shifted && BattleMap.IsHorse(m.P.U)) || s.Returning)) man.Reseat = false;   // Г144: конь, сдвинутый цепочкой (Soldiers.Cascade), идёт в соседнюю колонну шагом и в схватке; пехоте нельзя — потери стола Г62 падают до −14 %
                     if (man.Reseat)
                     {
                         if (far < MR.ReseatM / 2) man.Reseat = false;

@@ -355,6 +355,7 @@ namespace BattleCore
             // В14: новое место дальше ReseatM — боец идёт к нему шагом: не быстрее ReseatMps сверх хода своей фигурки и без
             // подтягивания MaxLagM (иначе дальний перескакивал бы)
             public double ReseatM = 1.2, ReseatMps = 1.4;
+            public bool ReseatInFight = true;   // Г144: конь, переданный цепочкой (Cascade) в соседнюю колонну, идёт туда шагом и в схватке, а не бегом (пехоте — нет: стол Г62)
             public double ReseatRunM = 6, ReseatRunMps = 4;   // отстал от места дальше ReseatRunM — догоняет трусцой; бегущая толпа бежит как бежала
             // В14: смыкание между фигурками — раз в BalanceSec каждая фигурка, где излишек (бойцов сверх раскладки стола) меньше,
             // чем у соседки, на BalanceDiff и больше, берёт у неё одного ближнего бойца; одна потеря строй не дёргает
@@ -409,7 +410,7 @@ namespace BattleCore
             public bool OrphansSpread = false; public int OrphansOverN = 2;
             // Г144: излишек края уходит по строю цепочкой (каждый — на одну колонну вбок, Soldiers.Cascade); TrimBothEdges — колонны
             // убираются с обоих краёв поочерёдно (а не все с правого, после чего весь строй съезжал на полколонны)
-            public bool OrphansCascade = true, CascadeHorse = false, TrimBothEdges = false; public double CascadeLinkK = 25;
+            public bool OrphansCascade = true, CascadeHorse = true, TrimBothEdges = false; public double CascadeLinkK = 25;
             // Г86 (Б4): отряд вдали от врага (дальше FarEnemyM от его строя) и от других своих (дальше FarFriendM), не под стрелами
             // (UnderFireSec после последней стрелы по отряду), не бегущий — его бойцы, что у своих мест (ближе RigidSnapM), не в
             // схватке и не в охвате, идут одним телом с якорем: замораживаются там, где стоят (сдвиг от якоря), ни на кого не
