@@ -146,6 +146,15 @@ namespace Journal.Viewer
                     {
                         int id = mf.Eng[k]; float x = mf.Xyh[3 * id], y = mf.Xyh[3 * id + 1];
                         if (float.IsNaN(x) || !view.Contains(new Vector2(x, y))) continue;
+                        if (r.Pairs && mf.In != null)
+                        {
+                            // Г138: звук по исходу входящего удара — щит, сталь о сталь, доспех, тело
+                            float it = mf.In[2 * k]; int oc = mf.InI[k] & 7;
+                            if (ff == f0 && it > lo && it <= hi && oc >= 2)
+                            { Play(oc == 2 ? (Random.value < ShieldShare(u) ? "shield" : "clash") : oc == 3 ? "clash" : oc == 4 ? "clink" : "flesh", x, y, (oc == 4 ? 0.4f : 0.55f) * evK, view); clashBudget -= 1; }
+                            else if (ff == f0 && mf.St != null && mf.St[4 * k] > lo && mf.St[4 * k] <= hi && Random.value < 0.2f) { Play("swing", x, y, 0.25f * evK, view, 0.15f); clashBudget -= 0.5f; }
+                            continue;
+                        }
                         float pa = mf.EngPa[k], sw = mf.EngSw[k];
                         if (pa > lo && pa <= hi && ff == f0) { Play(Random.value < ShieldShare(u) ? "shield" : "clash", x, y, 0.55f * evK, view); clashBudget -= 1; }   // принял на щит — дерево, на оружие — сталь
                         else if (sw > lo && sw <= hi && ff == f0 && Random.value < 0.35f) { Play("swing", x, y, 0.3f * evK, view, 0.15f); clashBudget -= 0.5f; }

@@ -27,7 +27,11 @@ namespace Journal.Viewer
     // EngFoe — его противник (парный поединок): номер отряда в записи × 2^20 + номер бойца; −1 — нет
     // Z — высота бойца над землёй (Г104: на стене 9 м, на башне 11); null — все на земле
     // Cmd — тело полководца (Г108, движок: Mover.CommanderMan), −1 — нет; Guard — тела стражи
-    public sealed class MenFrame { public float[] Xyh, Ph; public short[] Fig; public byte[] Row; public int[] Eng, EngFoe; public float[] EngSw, EngNx, EngPa; public int[] Down; public float[] DownAt, DownEnd; public float[] Z; public int Cmd = -1; public int[] Guard; }
+    // Г138 (бой двоих): St — по 4 на бойца из Eng: начало замаха, касание, конец «оружие на цели», конец возврата (NaN — удара нет);
+    // StI — вид | сторона << 2 | зона << 3 | исход << 5 | касание было << 8. In — по 2: касание и конец удержания входящего удара; InI — исход |
+    // сторона << 3 | вид << 4 | зона << 6. Hurt — раненые, но в строю: боец | зона << 24 | сторона << 26. Low — у кого копьё или пика опущены.
+    // Lance — всадники без копья: боец; LanceT — по 2: когда сломал или бросил, с какого времени меч в руке
+    public sealed class MenFrame { public float[] St, In, LanceT; public int[] StI, InI, Hurt, Low, Lance; public float[] Xyh, Ph; public short[] Fig; public byte[] Row; public int[] Eng, EngFoe; public float[] EngSw, EngNx, EngPa; public int[] Down; public float[] DownAt, DownEnd; public float[] Z; public int Cmd = -1; public int[] Guard; }
     // поединок полководцев (Г108): отряды (номера в записи), круг, когда шёл, удары (время, номер отряда бьющего, попал), итог
     public sealed class DuelRec
     {
@@ -76,6 +80,7 @@ namespace Journal.Viewer
         public double Seconds => (Frames.Count - 1) * Dt;
         public int Rewinds;                                                                          // сколько раз запись укорачивали (откат, приказы посреди хода) — кэшам смотрелки начать заново
         public bool Done;                                                                            // досчитана; иначе дописывается по ходу счёта
+        public bool Pairs;                                                                           // бой двоих (Г138): удар с исходом известен с начала замаха
         public bool MenMelee;                                                                        // рукопашная по бойцам (Б2): удары — из движка
 
         // Где отряд нарисован в момент t: рамка вокруг его бойцов по осям курса (середина, курс°, фронт, глубина, м).
@@ -161,7 +166,7 @@ namespace Journal.Viewer
             ms = movers.ToList(); this.battle = battle;
             if (battle != null && battle.ArrowLog == null) battle.ArrowLog = new List<ArrowTrace>();
             Rec = new Recording { Name = name, Note = note, Map = geo.Map, W = geo.W, H = geo.H, TurnSec = R.Move.TurnSec, Turns = turns,
-                MenMelee = battle != null && battle.R.Move.MenBodies };
+                MenMelee = battle != null && battle.R.Move.MenBodies, Pairs = battle != null && battle.R.Move.MenBodies && battle.R.Men.Pairs };
             for (int i = 0; i < ms.Count; i++)
             {
                 var m = ms[i]; var u = m.P.U; idx[u.Id] = i;
@@ -356,20 +361,40 @@ namespace Journal.Viewer
         readonly List<int> eId = new List<int>(), eFoe = new List<int>(); readonly List<float> eSw = new List<float>(), eNx = new List<float>(), ePa = new List<float>();
         readonly Dictionary<Man, int> manOf = new Dictionary<Man, int>();   // боец сцепившихся отрядов → номер отряда в записи (на кадр)
         readonly HashSet<Mover> fightMovers = new HashSet<Mover>();
-        void MeleeOf(Mover m, MenFrame mf, int n)
+        readonly List<float> eSt = new List<float>(), eIn = new List<float>(), eLanceT = new List<float>();
+        readonly List<int> eStI = new List<int>(), eInI = new List<int>(), eHurt = new List<int>(), eLow = new List<int>(), eLance = new List<int>();
+        void MeleeOf(Mover m, MenFrame mf, int n, bool pairs)
         {
             double now = m.Now;   // часы шага (Battle.Clock стоит на начале хода до его конца)
-            eId.Clear(); eSw.Clear(); eNx.Clear(); ePa.Clear(); eFoe.Clear();
+            eId.Clear(); eSw.Clear(); eNx.Clear(); ePa.Clear(); eFoe.Clear(); eSt.Clear(); eStI.Clear(); eIn.Clear(); eInI.Clear(); eHurt.Clear(); eLow.Clear(); eLance.Clear(); eLanceT.Clear();
             foreach (var man in m.Men)
             {
                 if (!man.Alive || man.Id >= n) continue;
+                if (pairs)
+                {
+                    if (man.Hurt) eHurt.Add(man.Id | man.HurtZone << 24 | man.HurtSide << 26);
+                    if (man.SpearLow) eLow.Add(man.Id);
+                    if (!double.IsNaN(man.LanceLostAt)) { eLance.Add(man.Id); eLanceT.Add((float)man.LanceLostAt); eLanceT.Add((float)man.SwordAt); }
+                }
                 var foe = man.Foe != null && man.Foe.Alive ? man.Foe : null;
-                if (foe == null && !(now - man.SwingAt < 0.6) && !(now - man.ParryAt < 0.6)) continue;
+                bool st = pairs && !double.IsNaN(man.StT0), inc = pairs && !double.IsNaN(man.InT1) && now - man.InTh < 0.6;
+                if (foe == null && !st && !inc && !(now - man.SwingAt < 0.6) && !(now - man.ParryAt < 0.6)) continue;
                 eId.Add(man.Id);
+                if (pairs)
+                {
+                    if (st) { eSt.Add((float)man.StT0); eSt.Add((float)man.StT1); eSt.Add((float)man.StTh); eSt.Add((float)man.StT2); } else { eSt.Add(float.NaN); eSt.Add(float.NaN); eSt.Add(float.NaN); eSt.Add(float.NaN); }
+                    eStI.Add(man.StKind | man.StSide << 2 | man.StZone << 3 | man.StOut << 5 | (man.StDone ? 256 : 0));
+                    if (inc) { eIn.Add((float)man.InT1); eIn.Add((float)man.InTh); } else { eIn.Add(float.NaN); eIn.Add(float.NaN); }
+                    eInI.Add(man.InOut | man.InSide << 3 | man.InKind << 4 | man.InZone << 6);
+                }
                 eSw.Add((float)man.SwingAt); eNx.Add(foe != null ? (float)man.NextSwing : float.NaN); ePa.Add((float)man.ParryAt);
                 eFoe.Add(foe != null && manOf.TryGetValue(foe, out var fu) ? fu << 20 | foe.Id : -1);
             }
+            if (eHurt.Count > 0) mf.Hurt = eHurt.ToArray();
+            if (eLow.Count > 0) mf.Low = eLow.ToArray();
+            if (eLance.Count > 0) { mf.Lance = eLance.ToArray(); mf.LanceT = eLanceT.ToArray(); }
             if (eId.Count == 0) return;
+            if (pairs) { mf.St = eSt.ToArray(); mf.StI = eStI.ToArray(); mf.In = eIn.ToArray(); mf.InI = eInI.ToArray(); }
             mf.Eng = eId.ToArray(); mf.EngSw = eSw.ToArray(); mf.EngNx = eNx.ToArray(); mf.EngPa = ePa.ToArray(); mf.EngFoe = eFoe.ToArray();
         }
         // сбитые с ног (Г90): лежат DownLeft с — когда встанут, по часам шага
@@ -459,7 +484,7 @@ namespace Journal.Viewer
                     mf.Cmd = m.CommanderMan.Id;
                     if (m.Guard.Count > 0) mf.Guard = m.Guard.Where(g => g.Alive && g.Id < n).Select(g => g.Id).ToArray();
                 }
-                if (rec.MenMelee) { MeleeOf(m, mf, n); DownOf(m, mf, n); }
+                if (rec.MenMelee) { MeleeOf(m, mf, n, rec.Pairs); DownOf(m, mf, n); }
                 return mf;
             }).ToArray());
             int fr = rec.Frames.Count - 1;
