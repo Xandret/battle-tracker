@@ -1282,7 +1282,9 @@ namespace BattleCore
                 double jit = MoveSim.Hash01(m.P.U.Id, x.Id, 15) * 1.5;
                 if (hit != null)
                 {
-                    if (R.Men.Pairs && (x.Hurt || x.Doomed)) return -10 + jit;   // Г138: раненый и тот, на кого уже идёт смертельный удар
+                    // Г138: раненый, что не дождался второго удара, — первым; тех, на кого удар уже идёт (или ранен недавно), раскладка обходит
+                    if (R.Men.Pairs && x.Hurt && curT - x.HurtAt >= R.Men.HurtMaxSec) return -10 + jit;
+                    if (R.Men.Pairs && x.Doomed) return 500 + jit;
                     if (hit.Contains(x)) return jit;
                     if (x.Foe != null && x.Foe.Alive) return 10 + jit;
                 }
