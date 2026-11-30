@@ -155,7 +155,7 @@ namespace Journal.Play
         {
             if (!filePopup.ClassListContains("hidden")) { filePopup.AddToClassList("hidden"); return; }
             filePopup.Clear();
-            var pick = Div("army-file-row", filePopup); Lbl(pick, "📂 Открыть файл…", "army-file-name"); Lbl(pick, "любая папка", "army-file-where");
+            var pick = Div("army-file-row", filePopup); Lbl(pick, "Открыть файл…", "army-file-name"); Lbl(pick, "любая папка", "army-file-where");
             pick.RegisterCallback<ClickEvent>(_ => Confirm("pick", "Есть несохранённые правки — нажми ещё раз, чтобы открыть другой файл без них", () =>
             {
                 var f = FileDialog.OpenSave(FileDialog.LastDir());

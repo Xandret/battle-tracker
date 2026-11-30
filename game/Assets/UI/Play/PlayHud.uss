@@ -477,7 +477,7 @@
     color: var(--ink-faint);
 }
 
-.order-btn.is-soon /* верх кнопки приказа: значок слева, ярлык клавиши справа — оба в потоке раскладки, наложиться не могут;
+/* верх кнопки приказа: значок слева, ярлык клавиши справа — оба в потоке раскладки, наложиться не могут;
    название — отдельной строкой под ними */
 .order-top {
     flex-direction: row;
@@ -491,7 +491,7 @@
     justify-content: center;
 }
 
-.order-icon {
+.order-btn.is-soon .order-icon {
     opacity: 0.5;
 }
 
@@ -3106,4 +3106,40 @@
     -unity-slice-scale: 0.5px;
     -unity-background-image-tint-color: #3f3426;
     border-radius: 4px;
+}
+
+/* ═══════════ Правки по первым кадрам из Unity (сборка 0.3.28) ═══════════ */
+/* название приказа — крупнее и светлее: при 1600 × 900 было еле видно */
+.order-label {
+    font-size: 12px;
+    color: var(--ink);
+}
+
+.order-btn.is-soon .order-label {
+    color: var(--ink-faint);
+}
+
+/* табличка над отрядом: имя и полководец — на одной линии с числом (у подписей убраны свои поля), имя светлее */
+.tag-name,
+.tag-cmd {
+    margin-top: 0;
+    margin-bottom: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    -unity-text-align: middle-left;
+}
+
+.tag-name {
+    padding-left: 0;
+    padding-right: 0;
+    color: var(--ink);
+}
+
+.tag-men {
+    -unity-text-align: middle-left;
+}
+
+/* «Выход» в главном меню — обычная кнопка, а не «выключенная» */
+.main-button.is-quiet {
+    color: var(--ink);
 }

@@ -52,7 +52,7 @@ namespace Journal.Play
             var sp = new VisualElement(); sp.style.flexGrow = 1; bar.Add(sp);
             var copy = new Button(() => { GUIUtility.systemCopyBuffer = Text(); status.text = "Скопировано в буфер обмена"; }) { text = "Копировать" }; copy.AddToClassList("me-btn"); bar.Add(copy);
             var file = new Button(Save) { text = "В файл" }; file.AddToClassList("me-btn"); bar.Add(file);
-            var rv = new Button(() => { Hide(); onReview(); }) { text = "💾 Бой для разбора" }; rv.AddToClassList("me-btn"); bar.Add(rv);
+            var rv = new Button(() => { Hide(); onReview(); }) { text = "Бой для разбора" }; rv.AddToClassList("me-btn"); bar.Add(rv);
 
             var row = new VisualElement(); row.AddToClassList("gmj-row"); box.Add(row);
             var turns = new ScrollView(ScrollViewMode.Vertical); turns.AddToClassList("gmj-turns"); row.Add(turns);
@@ -211,7 +211,7 @@ namespace Journal.Play
             this.pc = pc;
             root = new VisualElement(); root.AddToClassList("menu"); root.AddToClassList("hidden"); parent.Add(root);
             var box = new VisualElement(); box.AddToClassList("panel"); box.AddToClassList("menu-box"); root.Add(box);
-            var title = new Label("🏳 Капитуляция"); title.AddToClassList("menu-title"); box.Add(title);
+            var title = new Label("Капитуляция"); title.AddToClassList("menu-title"); box.Add(title);
             note = new Label(); note.AddToClassList("menu-item-note"); note.style.marginBottom = 10; box.Add(note);
             list = new VisualElement(); box.Add(list);
             var cancel = new Button(Hide) { text = "Отмена" }; cancel.AddToClassList("menu-close"); box.Add(cancel);
@@ -231,7 +231,7 @@ namespace Journal.Play
                     int sd = side;
                     double men = s.UnitsOf(sd).Where(PlayController.Present).Sum(m => m.P.U.Soldiers);
                     var item = new VisualElement(); item.AddToClassList("menu-item"); item.AddToClassList("side-" + sd);
-                    var n = new Label($"🏳 Сдаётся «{s.Name(sd)}»"); n.AddToClassList("menu-item-name"); item.Add(n);
+                    var n = new Label($"Сдаётся «{s.Name(sd)}»"); n.AddToClassList("menu-item-name"); item.Add(n);
                     var d = new Label($"в строю {men:0}"); d.AddToClassList("menu-item-note"); item.Add(d);
                     bool asked = false;
                     item.RegisterCallback<ClickEvent>(_ =>
@@ -264,7 +264,7 @@ namespace Journal.Play
             this.pc = pc;
             root = new VisualElement(); root.AddToClassList("menu"); root.AddToClassList("hidden"); parent.Add(root);
             var box = new VisualElement(); box.AddToClassList("panel"); box.AddToClassList("menu-box"); box.AddToClassList("gmj-box"); box.AddToClassList("rv-box"); root.Add(box);
-            var title = new Label("💾 Сохранить бой для разбора"); title.AddToClassList("menu-title"); box.Add(title);
+            var title = new Label("Сохранить бой для разбора"); title.AddToClassList("menu-title"); box.Add(title);
             var hint = new Label("Весь бой как есть — отряды, бойцы, схватки, приказы, журнал. Файл отправь в чат движка вместе с описанием."); hint.AddToClassList("menu-item-note"); box.Add(hint);
             var nh = new Label("Что не так: ход, секунда, какой отряд, что делал и чего ты ждал"); nh.AddToClassList("set-head"); box.Add(nh);
             note = new TextField { multiline = true, value = "" }; note.AddToClassList("rv-note"); box.Add(note);
