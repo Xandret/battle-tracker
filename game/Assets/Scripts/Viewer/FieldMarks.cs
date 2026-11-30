@@ -20,7 +20,8 @@ namespace Journal.Viewer
         // ── вытоптанность ──
         const float WearCellM = 1f;          // клетка карты износа, м: примерно место одного бойца в строю
         const int WearMaxTex = 2048;         // наибольшая сторона текстуры износа; карта больше — клетка крупнее
-        const float StandPerSec = 0.0023f;   // износ от стоящего бойца в секунду: 5 минут стояния — трава примята наполовину
+        const float StandPerSec = 0.0004f;   // износ от стоящего бойца в секунду: за 5 минут пеший строй едва заметен, конный примят на треть
+                                             // (было 0,0023: конница за две минуты стояния выбивала землю полосами по рядам)
         const float MovePerM = 0.02f;        // износ за метр пути бойца: колонна в 10 рядов оставляет едва видимый след, в 40 — тропу
         const float FightPerSec = 0.015f;    // добавка дерущемуся в секунду: минута рукопашной — земля под схваткой наполовину выбита
         const float HorseK = 3f;             // конь топчет втрое сильнее пешего
@@ -190,12 +191,19 @@ namespace Journal.Viewer
         }
         void Stamp(float x, float y, float add)
         {
-            int ix = (int)(x / cell), iy = (int)(y / cell);
-            if (ix < 0 || iy < 0 || ix >= w || iy >= h) return;
-            int i = iy * w + ix;
+            // след делится между четырьмя ближними клетками по близости — без ступенек и полос по рядам строя
+            float fx = x / cell - 0.5f, fy = y / cell - 0.5f;
+            int ix = Mathf.FloorToInt(fx), iy = Mathf.FloorToInt(fy);
+            if (ix < 0 || iy < 0 || ix >= w - 1 || iy >= h - 1) return;
+            float tx = fx - ix, ty = fy - iy; int i = iy * w + ix;
+            Cell(i, add * (1 - tx) * (1 - ty)); Cell(i + 1, add * tx * (1 - ty));
+            Cell(i + w, add * (1 - tx) * ty); Cell(i + w + 1, add * tx * ty);
+            dirty = true;
+        }
+        void Cell(int i, float add)
+        {
             float v = acc[i] + add; acc[i] = v;
             px[i] = (byte)(255f * (1f - Mathf.Exp(-v)));   // износ 0…1: растёт быстро, к голой земле — всё медленнее
-            dirty = true;
         }
 
         // обломок рядом с дерущимся: чаще щепка или кусок древка, реже — кусок щита; цвета — дерево разных тонов
