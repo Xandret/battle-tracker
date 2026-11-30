@@ -1245,6 +1245,7 @@ namespace Journal.Viewer
                 float X = X0 + Mathf.Cos(a) * kd, Y = Y0 + Mathf.Sin(a) * kd;
                 if (age < 0.45f && dd.Part != 3) Spray(X0, Y0, a, age, seed, disc);
                 float big = dd.Part == 3 ? 1.7f : dd.Part == 0 ? 0.65f : dd.Part == 2 ? 0.85f : 1;
+                if (!dd.Killed && dd.Part != 3) big *= 0.55f;   // раненый: лужа до полуширины тела
                 for (int k = 0; k < 3; k++)
                 {
                     float r = (0.15f + 0.13f * H(seed, k)) * big * grow, off = (0.3f + 0.35f * H(seed, k + 7)) * grow;
@@ -1280,20 +1281,19 @@ namespace Journal.Viewer
                 float flip = 1;
                 if (wounded)
                 {
-                    // раненый (Г39, В13) бросил оружие и щит, где упал; ползёт рывками прочь от врага (0,32 м за 0,9 с) с кровавым
-                    // следом — или корчится на месте; через 4–12 с затихает
-                    string w = kit.Base == "bow" || kit.Weapon == "crossbow" ? kit.Side : kit.Weapon;
-                    if (w != null && w != "none") deadTop.Quad(men.Get("weapon/" + w), fm.T(0.45f, -0.5f).R(H(seed, 56) * 6.283f).S(LyingScale(w), LyingScale(w)), Lying(col, w), dp);
-                    if (kit.ShieldFlat != null) deadTop.Quad(men.Get(kit.ShieldFlat), fm.T(-0.5f, -0.4f).R(H(seed, 57) * 6.283f).S(0.85f, 0.85f), Col(kit.ShieldCol, col), dp);
+                    // раненый — как у автора Iron Kings (Алекс 30.11.2026): тот же вид сверху на месте, краски живые, на месте
+                    // попадания — красная отметина, лужа вдвое меньше, чем у убитого; оружие выпало к ноге остриём назад, щит рядом
+                    // плашмя; покачивается и через 4–12 с затихает. Фигуры в рост и следа ползущего больше нет
                     float life = Mathf.Min(Mathf.Max(0, age - 0.5f), 4 + 8 * H(seed, 54));
-                    if (H(seed, 53) < 0.65f)
-                    {
-                        float nn = life / 0.9f; int j = Mathf.FloorToInt(nn);
-                        var drop = new Color32(123, 18, 18, 178);
-                        for (int qd = 0; qd < j && qd < 16; qd++) { float r = 0.035f + 0.03f * H(seed, 80 + qd); decals.Quad(disc, fm.T((H(seed, 60 + qd) - 0.5f) * 0.14f, -0.32f * qd - 0.25f).S(2 * r, 2 * r), drop, solid); }
-                        fm = fm.T(0, -0.32f * (j + Ease(nn - j))); flip = j % 2 == 1 ? -1 : 1;
-                    }
-                    else { fm = fm.R(0.12f * Mathf.Sin(life * 2.3f + seed)); flip = Mathf.FloorToInt(life / 1.6f) % 2 == 1 ? -1 : 1; }
+                    var wb0 = Aff.At(X, Y).R(dd.Facing * Mathf.Deg2Rad + 0.1f * Mathf.Sin(life * 2.3f + seed) + (H(seed, 52) - 0.5f) * 0.4f * e);
+                    string w = kit.Base == "bow" || kit.Weapon == "crossbow" ? kit.Side : kit.Weapon;
+                    if (w != null && w != "none") deadTop.Quad(men.Get("weapon/" + w), wb0.T(0.36f, 0.12f).R(2.7f + (H(seed, 56) - 0.5f) * 0.8f).S(LyingScale(w), LyingScale(w)), Lying(col, w), dp);
+                    if (kit.ShieldFlat != null) deadTop.Quad(men.Get(kit.ShieldFlat), wb0.T(-0.45f, 0.05f).R(H(seed, 57) * 6.283f).S(0.85f, 0.85f), Col(kit.ShieldCol, col), dp);
+                    deadTop.Quad(men.Get(kit.Body), wb0, Col(kit.BodyCol, col), BodyP(kit, dp));
+                    deadTop.Quad(men.Get(kit.Head), wb0.T(0, -0.03f), kit.HeadTint ? Col(kit.HeadCol, col) : col, kit.HeadTint ? dpt : dp);
+                    float mx = dd.Part == 0 ? 0 : (H(seed, 59) < 0.5f ? -0.14f : 0.14f), my = dd.Part == 0 ? -0.03f : dd.Part == 2 ? 0.08f : 0, mr = dd.Part == 0 ? 0.11f : 0.14f;
+                    deadTop.Quad(disc, wb0.T(mx, my).S(mr, mr * 0.8f), new Color32(150, 20, 20, 235), solid);
+                    continue;
                 }
                 // падение: тело «ложится» от ног — голова туда, куда толкнул удар
                 var cm = fm.S(flip, 0.25f + 0.75f * e).T(0, -0.8f);
@@ -1306,11 +1306,6 @@ namespace Journal.Viewer
                     deadTop.Quad(men.Get(kit.Body), cm, Col(kit.BodyCol, col), BodyP(kit, dp));
                     deadTop.Quad(men.Get(kit.Head), cm.T(0, -0.03f), kit.HeadTint ? Col(kit.HeadCol, col) : col, kit.HeadTint ? dpt : dp);
                     cm = cm.T(0, 0.3f);   // оружие и щит ниже считаются от этой точки
-                }
-                else
-                {
-                    corpses.Quad(dead.Get($"crawl/{kit.LayoutKey}"), cm, Col(kit.BodyCol, col), dp);
-                    deadTop.Quad(men.Get(kit.Head), cm.T(0, -0.56f), kit.HeadTint ? Col(kit.HeadCol, col) : col, kit.HeadTint ? dpt : dp);
                 }
                 if (!wounded)
                 {
