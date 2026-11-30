@@ -22,7 +22,10 @@ namespace Journal.Viewer
         BattleViewer viewer;
         const int Voices = 24;
         readonly List<AudioSource> pool = new List<AudioSource>();
-        AudioSource melee, horses, panic, army;
+        AudioSource melee, horses, panic, army, groans;
+        static BattleAudio inst;
+        float woundHeat;                          // недавно раненые в кадре: каждый +1, гаснет за ~8 с — громкость стонов
+        float[] shieldShare;                      // отряд → доля бойцов со щитом: удар, принятый на щит, стучит по дереву
         readonly Dictionary<string, AudioClip[]> clips = new Dictionary<string, AudioClip[]>();
         Recording rec; double lastT = -1; int deadIdx, arrowIdx;
         float clashBudget, screamAt, whinnyAt, volleyAt, cheerAt, thudBudget;
@@ -46,6 +49,10 @@ namespace Journal.Viewer
                 return l.ToArray();
             }
             clips["clash"] = Load("impactMetal_heavy_*", "impactMetal_medium_*", "impactPlate_heavy_*", "impactPlate_medium_*");
+            clips["shield"] = Load("impactWood_heavy_*", "impactWood_medium_*");
+            clips["flesh"] = Load("knifeSlice", "knifeSlice2", "impactSoft_heavy_*");
+            clips["ui_click"] = Load("metalClick", "impactMetal_light_*");
+            clips["ui_go"] = Load("drawKnife1", "drawKnife2", "drawKnife3");
             clips["clink"] = Load("impactMetal_light_*", "impactPlate_light_*", "metalClick");
             clips["hit"] = Load("impactPunch_heavy_*", "impactPunch_medium_*", "impactSoft_heavy_*", "body_hit", "punch_fall");
             clips["swing"] = Load("knifeSlice", "knifeSlice2", "chop");
@@ -62,7 +69,8 @@ namespace Journal.Viewer
                 if (s.clip != null) { s.time = Random.Range(0, s.clip.length * 0.9f); s.Play(); }
                 return s;
             }
-            melee = Bed("melee_crowd_out"); horses = Bed("horse_gallop_by"); panic = Bed("panic"); army = Bed("army_angry");
+            melee = Bed("melee_crowd_out"); horses = Bed("horse_gallop_by"); panic = Bed("panic"); army = Bed("army_angry"); groans = Bed("melee_groans");
+            inst = this;
             for (int i = 0; i < Voices; i++) { var s = gameObject.AddComponent<AudioSource>(); s.playOnAwake = false; s.spatialBlend = 0; pool.Add(s); }
             if (FindAnyObjectByType<AudioListener>() == null) Camera.main.gameObject.AddComponent<AudioListener>();
         }
@@ -139,7 +147,7 @@ namespace Journal.Viewer
                         int id = mf.Eng[k]; float x = mf.Xyh[3 * id], y = mf.Xyh[3 * id + 1];
                         if (float.IsNaN(x) || !view.Contains(new Vector2(x, y))) continue;
                         float pa = mf.EngPa[k], sw = mf.EngSw[k];
-                        if (pa > lo && pa <= hi && ff == f0) { Play("clash", x, y, 0.55f * evK, view); clashBudget -= 1; }
+                        if (pa > lo && pa <= hi && ff == f0) { Play(Random.value < ShieldShare(u) ? "shield" : "clash", x, y, 0.55f * evK, view); clashBudget -= 1; }   // принял на щит — дерево, на оружие — сталь
                         else if (sw > lo && sw <= hi && ff == f0 && Random.value < 0.35f) { Play("swing", x, y, 0.3f * evK, view, 0.15f); clashBudget -= 0.5f; }
                     }
                 }
@@ -148,7 +156,8 @@ namespace Journal.Viewer
             {
                 var dd = r.Dead[deadIdx++];
                 if (dd.T <= lo || !view.Contains(new Vector2(dd.X, dd.Y))) continue;
-                if (thudBudget >= 1) { Play("hit", dd.X, dd.Y, 0.45f * evK, view, 0.12f); thudBudget -= 1; }
+                if (thudBudget >= 1) { Play(Gore && dd.Killed && dd.Part != 3 && Random.value < 0.5f ? "flesh" : "hit", dd.X, dd.Y, 0.45f * evK, view, 0.12f); thudBudget -= 1; }
+                if (!dd.Killed && dd.Part != 3) woundHeat += near;
                 if (Gore && dd.Killed && Time.unscaledTime > screamAt && near > 0.3f) { Play("scream", dd.X, dd.Y, 0.32f, view, 0.12f); screamAt = Time.unscaledTime + Random.Range(1.2f, 3f); }
                 if (dd.Part == 3 && Time.unscaledTime > whinnyAt) { Play("whinny", dd.X, dd.Y, 0.4f, view); whinnyAt = Time.unscaledTime + 2.5f; }
             }
@@ -195,11 +204,36 @@ namespace Journal.Viewer
             lastT = t;
         }
         static float Sat(float v, float half) => v / (v + half);
+        // звук интерфейса: «click» — кнопка, «go» — «Ход!» (клинок из ножен); без места, поверх боя
+        public static void Ui(string kind)
+        {
+            if (inst == null || !inst.clips.TryGetValue("ui_" + kind, out var set) || set.Length == 0) return;
+            AudioSource src = null;
+            foreach (var s in inst.pool) if (!s.isPlaying) { src = s; break; }
+            if (src == null) src = inst.pool[0];
+            src.clip = set[Random.Range(0, set.Length)]; src.volume = (kind == "go" ? 0.6f : 0.35f) * Volume; src.panStereo = 0; src.pitch = 1 + Random.Range(-0.04f, 0.04f);
+            src.Play(); inst.fading.RemoveAll(f => f.s == src);
+        }
+
+        float ShieldShare(int u)
+        {
+            if (shieldShare == null || shieldShare.Length != rec.Units.Count) { shieldShare = new float[rec.Units.Count]; for (int i = 0; i < shieldShare.Length; i++) shieldShare[i] = -1; }
+            if (shieldShare[u] < 0)
+            {
+                var info = rec.Units[u]; var ks = Journal.Art.Kits.Of(info.Id, Journal.Art.Kits.LookOf(info.Tpl, info.Type), info.Style ?? "west");
+                int n = 0; foreach (var kt in ks) if (kt.ShieldTop != null) n++;
+                shieldShare[u] = ks.Length > 0 ? (float)n / ks.Length : 0;
+            }
+            return shieldShare[u];
+        }
+
         void Beds(float m, float h, float p, float a)
         {
+            woundHeat *= Mathf.Exp(-Time.unscaledDeltaTime / 8f);
             float k = 1 - Mathf.Exp(-Time.unscaledDeltaTime / 0.6f);
             void To(AudioSource s, float target, float max) { if (s != null) s.volume += (target * max * Volume * Duck - s.volume) * k; }
             To(melee, m, 0.8f); To(horses, h, 0.7f); To(panic, p, 0.55f); To(army, a, 0.4f);
+            To(groans, Gore && m + h + p + a > 0 ? Sat(woundHeat, 6) : 0, 0.45f);
         }
         // перемотка или новая запись: указатели — на нынешний миг, без звуков за пропущенное
         void Resync(double t)

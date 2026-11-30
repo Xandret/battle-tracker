@@ -45,7 +45,16 @@ namespace Journal.Viewer
         {
             if (volume != null) volume.weight = on ? 1 : 0;
             Shader.SetGlobalFloat("_JTilt", on ? 1 : 0);
-            Shader.SetGlobalFloat("_JTiltPx", 5f);
+            Shader.SetGlobalFloat("_JTiltPx", 5f * near);
+        }
+
+        // вблизи (в кадре меньше ~20 м по высоте) размытие краёв сходит на нет: бой бойцов должен читаться по всему кадру
+        static float near = 1;
+        public static void Zoom(float orthoSize)
+        {
+            float k = Mathf.Clamp01(Mathf.InverseLerp(6f, 16f, orthoSize));
+            if (Mathf.Abs(k - near) < 0.01f) return;
+            near = k; Apply();
         }
     }
 }

@@ -68,6 +68,8 @@ namespace Journal.Play
             toast = root.Q("toast"); toastText = root.Q<Label>("toastText");
             over = root.Q("over"); overTitle = root.Q<Label>("overTitle"); overSub = root.Q<Label>("overSub"); againButton = root.Q<Button>("againButton");
 
+            // звук интерфейса: любая кнопка — щелчок, «Ход!» — клинок из ножен
+            root.RegisterCallback<ClickEvent>(e => { if (e.target is VisualElement ve && (ve is Button || ve.GetFirstAncestorOfType<Button>() != null)) Journal.Viewer.BattleAudio.Ui(ve == goButton || ve.GetFirstAncestorOfType<Button>() == goButton ? "go" : "click"); }, TrickleDown.TrickleDown);
             goButton.clicked += () => pc.Go();
             pauseButton.clicked += () => pc.Paused = !pc.Paused;
             speed1.clicked += () => pc.Speed = 1; speed2.clicked += () => pc.Speed = 2; speed4.clicked += () => pc.Speed = 4;

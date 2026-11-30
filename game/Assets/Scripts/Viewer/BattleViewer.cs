@@ -180,6 +180,7 @@ namespace Journal.Viewer
             if (kb != null && kb.f6Key.wasPressedThisFrame) CycleStyle();
             if (kb != null && kb.f7Key.wasPressedThisFrame) MenView.Light = !MenView.Light;
             if (kb != null && kb.f8Key.wasPressedThisFrame) MiniatureLook.On = !MiniatureLook.On;
+            if (cam != null) MiniatureLook.Zoom(cam.orthographicSize);
             if (kb != null && kb.bKey.wasPressedThisFrame) { AlwaysBlocks = !AlwaysBlocks; blocksToast = Time.unscaledTime + 2f; }
             if (PlayInput) { GameInput(mouse, kb); return; }
             if (kb != null)
