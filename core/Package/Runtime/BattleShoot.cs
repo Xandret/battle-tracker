@@ -535,7 +535,8 @@ namespace BattleCore
             double pOut = 1 / Math.Max(R.Defense.MinDivisor, eq / R.Defense.RangedEqDiv);
             if (D.Cmdr != null && D.Cmdr.BuffDef != 0) pOut *= Math.Max(0, 1 - D.Cmdr.BuffDef / 100);
             if (Ctx.Rng() >= pOut) return false;
-            if (body.Man != null) Shielded(victim, body.Man).Wound(); else body.Alive = false;   // падает тот самый боец (Г75); Г87 — один из k
+            Man hit = body.Man != null ? Shielded(victim, body.Man) : null;   // Г136: удар по командиру может принять свитский — падает он, запись — о нём
+            if (hit != null) hit.Wound(); else body.Alive = false;   // падает тот самый боец (Г75); Г87 — один из k
             victim.P.U.Soldiers -= 1;
             victim.ShotDown++;
             double wPart = RR.PartLethality[part];
@@ -550,8 +551,8 @@ namespace BattleCore
             if (victim != w.Def) w.V.Friendly++;
             Deaths.Add(new Death
             {
-                X = body.X, Y = body.Y, T = curT, Facing = body.Facing + (look() - 0.5) * 40, Dir = Math.Atan2(ar.VY, ar.VX) * 180 / Math.PI,
-                UnitId = victim.P.U.Id, ManId = body.Man?.Id ?? 0, Part = part, Killed = killed,
+                X = hit != null && hit != body.Man ? hit.X : body.X, Y = hit != null && hit != body.Man ? hit.Y : body.Y, T = curT, Facing = body.Facing + (look() - 0.5) * 40, Dir = Math.Atan2(ar.VY, ar.VX) * 180 / Math.PI,
+                UnitId = victim.P.U.Id, ManId = hit?.Id ?? 0, Part = part, Killed = killed,
             });
             return true;
         }

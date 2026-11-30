@@ -193,10 +193,12 @@ namespace BattleCore
             var members = Enumerable.Range(0, nk).Select(_ => new List<Man>()).ToList();
             // сироты — в недобор только у пехоты и не в схватке: конь через строй к недобору идёт задом (Г94), а в схватке идущий
             // через строй выпадает из боя — потери стола падают (Г62, Г68); там — к ближайшей, как раньше
-            bool toLacking = r.Men.OrphansToLacking && !BattleMap.IsHorse(P.U) && !m.InMelee;
+            bool toLacking = r.Men.OrphansToLacking && (r.Men.OrphansSpread || !BattleMap.IsHorse(P.U) && !m.InMelee);
+            bool orphans = false;
             foreach (var man in m.Men)
             {
                 if (man.Fig != null && idx.TryGetValue(man.Fig, out int k)) { members[k].Add(man); continue; }
+                orphans = true;
                 // фигурки нет — к ближайшей; у бойцов-тел (Б1) — сначала к ближайшей с недобором (павшие проредили колонны по всему
                 // строю — осиротевшие заполняют их, а не встают хвостом за крайней: Г104, гарнизон в 3 шеренги вырастал хвостом во
                 // двор), иначе к ближайшей, где бойцов меньше двух её норм: иначе колонна, рядом с которой убрали несколько крайних,
@@ -208,13 +210,61 @@ namespace BattleCore
                     if (d < ad) { ad = d; any = q; }
                     int norm = Math.Max(1, BodiesOf(P.Figs[q].Men, m.BodyK));
                     if (r.Move.MenBodies && toLacking && members[q].Count < norm && d < ld) { ld = d; lack = q; }
-                    if (r.Move.MenBodies && members[q].Count >= 2 * norm) continue;
+                    if (r.Move.MenBodies && members[q].Count >= (r.Men.OrphansSpread ? norm + r.Men.OrphansOverN : 2 * norm)) continue;
                     if (d < bd) { bd = d; best = q; }
                 }
                 members[lack >= 0 ? lack : best >= 0 ? best : any].Add(man);
             }
+            // только пехота в линии: конь к соседней колонне идёт боком и задом (замер: «конь вбок» 24 → 40 тыс.), у клина и каре колонны — не соседи по фронту
+            if (orphans && r.Men.OrphansCascade && r.Move.MenBodies && !m.Fleeing && (r.Men.CascadeHorse || !BattleMap.IsHorse(P.U)) && Formation.FormOf(P.U) == Form.Line) Cascade(m, members, r);
             for (int k = 0; k < nk; k++) SeatFigure(m, k, members[k], r);
             m.MenVersion++;
+        }
+
+        // Г144, «столб» с края строя: с потерями фронт сужается, бойцы убранных крайних колонн приписывались к ближайшей — та
+        // вырастала хвостом в сотни бойцов поперёк боя (недобор-то — по всему строю, а излишек весь у края). Теперь излишек уходит
+        // по строю цепочкой: каждая колонна передаёт соседке (к недобору) своих задних, а сама принимает от соседки с другой
+        // стороны. Каждый боец сдвигается на одну колонну вбок, первая шеренга остаётся на месте, через строй никто не идёт.
+        // Цепочка рвётся там, где соседние колонны разошлись (охват, возврат) дальше CascadeLinkK своих ширин
+        static void Cascade(Mover m, List<List<Man>> members, Rules r)
+        {
+            var P = m.P; int nk = m.Figs.Count;
+            foreach (var row in Enumerable.Range(0, nk).GroupBy(k => P.Figs[k].Rank))
+            {
+                var ord = row.OrderBy(k => P.Figs[k].File).ToList();
+                for (int a = 0; a < ord.Count;)
+                {
+                    bool Linked(int i) { var p = m.Figs[ord[i]]; var q = m.Figs[ord[i + 1]]; return JsMath.Hypot(p.X - q.X, p.Y - q.Y) <= r.Men.CascadeLinkK * (P.Figs[ord[i]].Width + P.Figs[ord[i + 1]].Width) / 2; }
+                    int b = a; while (b + 1 < ord.Count && Linked(b)) b++;
+                    int n = b - a + 1;
+                    if (n > 1)
+                    {
+                        var want = new int[n]; int have = 0, norm = 0;
+                        for (int i = 0; i < n; i++) { want[i] = Math.Max(1, BodiesOf(P.Figs[ord[a + i]].Men, m.BodyK)); norm += want[i]; have += members[ord[a + i]].Count; }
+                        // излишек (или недобор) отрезка против раскладки — поровну по колоннам, остаток — от середины
+                        int ex = have - norm, each = ex >= 0 ? ex / n : -((-ex) / n), rem = Math.Abs(ex) - Math.Abs(each) * n, sg = ex >= 0 ? 1 : -1;
+                        for (int i = 0; i < n; i++) want[i] = Math.Max(0, want[i] + each);
+                        foreach (int i in Enumerable.Range(0, n).OrderBy(i => Math.Abs(i - (n - 1) / 2.0)).Take(rem)) want[i] = Math.Max(0, want[i] + sg);
+                        var flow = new int[n - 1]; int acc = 0;   // flow[i] > 0 — из колонны i в i+1
+                        for (int i = 0; i < n - 1; i++) { acc += members[ord[a + i]].Count - want[i]; flow[i] = acc; }
+                        void Give(int from, int to, int cnt)
+                        {
+                            var src = members[from]; var sf = m.Figs[from]; var tf = m.Figs[to];
+                            if (src.Count == 0) return;
+                            int front = src.Where(x => x.Fig == sf).Select(x => x.Row).DefaultIfEmpty(0).Min();
+                            // отдаёт задних своих (ближних к соседке), первую шеренгу не трогает; пришлых — в последнюю очередь
+                            var pick = src.Where(x => !(x.Fig == sf && x.Row == front))
+                                .OrderBy(x => x.Fig == sf ? 0 : 1).ThenByDescending(x => x.Fig == sf ? x.Row : 0)
+                                .ThenBy(x => (x.X - tf.X) * (x.X - tf.X) + (x.Y - tf.Y) * (x.Y - tf.Y)).ThenBy(x => x.Id).Take(cnt).ToList();
+                            foreach (var man in pick) { src.Remove(man); members[to].Add(man); }
+                        }
+                        // по ходу потока: колонна сперва принимает, потом отдаёт — своих задних, а не хватит — и принятых
+                        for (int i = 0; i < n - 1; i++) if (flow[i] > 0) Give(ord[a + i], ord[a + i + 1], flow[i]);
+                        for (int i = n - 2; i >= 0; i--) if (flow[i] < 0) Give(ord[a + i + 1], ord[a + i], -flow[i]);
+                    }
+                    a = b + 1;
+                }
+            }
         }
 
         // Места внутри фигурки (В14): каждый держит своё место. Ряды — спереди назад: в ряду остаются его бойцы, на пустое

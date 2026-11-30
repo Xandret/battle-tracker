@@ -620,6 +620,42 @@ namespace BattleCore
             // Скорость сближения с соседом (по линии между телами) — не больше √(2·тормоз·зазор) + OwnPassMps; лишнее гасится только по
             // этой линии, так что боец не встаёт, а обтекает соседа сбоку. Вплотную — протискивается не быстрее OwnPassMps (мягкий толчок
             // разводит остальное). Жёсткие («одним телом») ни на кого не смотрят, но другие смотрят на них
+            // Г144, правило 4 («дистанция удара»; Алекс 29.11.2026 по ролику Iron Kings: «видеть, как бойцы ведут бой» — пары на дистанции
+            // оружия, строи не перемешаны). Боец не подходит к врагу ближе EnemyStandM (зазор между телами) и не идёт на него быстрее,
+            // чем успеет встать: ход к врагу гасится по линии между телами. Враги стоят плотнее двух таких зазоров — между ними не
+            // пройти, линии держатся и не входят друг в друга. Вламывается только натиск (конь в разбеге); бегущие и лежачие — не в счёт
+            if (MR.EnemyStandM > 0)
+            {
+                double zoc = MR.EnemyStandM + MR.EnemyStandSlowM;
+                for (int i = 0; i < c; i++)
+                {
+                    if (tRigid[i] || tM[i].Fleeing || (tFlag[i] & (16 | 32)) != 0) continue;
+                    double vx = tDvx[i], vy = tDvy[i];
+                    if (vx * vx + vy * vy < 1e-4) continue;
+                    double xi = tX[i], yi = tY[i], reach = tRad[i] + tHalf[i] + maxBody + zoc; int own = tMi[i];
+                    if (OnlyOwn(xi, yi, reach, own)) continue;
+                    int cx0 = Math.Max(0, (int)((xi - reach - gx0) / gCell)), cx1 = Math.Min(gW - 1, (int)((xi + reach - gx0) / gCell));
+                    int cy0 = Math.Max(0, (int)((yi - reach - gy0) / gCell)), cy1 = Math.Min(gH - 1, (int)((yi + reach - gy0) / gCell));
+                    for (int cy = cy0; cy <= cy1; cy++)
+                        for (int cx = cx0; cx <= cx1; cx++)
+                        {
+                            int k = cy * gW + cx, o = gOwner[k];
+                            if (o == -1 || o == own) continue;
+                            for (int j = gHead[k]; j >= 0; j = gNext[j])
+                            {
+                                if (tMi[j] < 0 || tMi[j] == own || (tFlag[j] & 32) != 0 || tM[j].Fleeing || RelOf(i, j) != Rel.Enemy) continue;
+                                if (Math.Abs(tMan[i].Z - tMan[j].Z) > tStepM) continue;
+                                double gap = Dist(i, xi, yi, j, tX[j], tY[j], out double nx, out double ny);   // n — от врага ко мне
+                                if (gap > zoc) continue;
+                                double closing = -(vx * nx + vy * ny);
+                                if (closing <= 0) continue;
+                                double lim = gap <= MR.EnemyStandM ? 0 : (gap - MR.EnemyStandM) / MR.EnemyStandSlowM * MR.EnemyStandMps;
+                                if (closing > lim) { vx += nx * (closing - lim); vy += ny * (closing - lim); }
+                            }
+                        }
+                    tDvx[i] = vx; tDvy[i] = vy;
+                }
+            }
             if (tWall == null || tWall.Length < ct) tWall = new byte[Math.Max(ct, 1024)];
             Array.Clear(tWall, 0, ct);
             if (MR.OwnBrake || MR.OwnBrakeMelee || MR.OwnBrakeNarrow)
