@@ -583,10 +583,12 @@ namespace BattleCore
             frame?.Invoke(stepK * dt);
             return stepK < stepsInTurn;
         }
+        bool flushDebt;
         public List<string> EndTurn()
         {
             var M = R.Move;
             while (Step()) { }   // недосчитанные шаги — досчитать (ход всегда целиком)
+            if (MenMode && R.Men.Pairs) { flushDebt = true; foreach (var m in Movers) Relayout(m); flushDebt = false; }   // Г138: к концу хода долг стола отдан весь — счёт и бойцы сходятся
             stepK = -1;
             EndOfTurnTable(turnStart + M.TurnSec);
             Clock = turnStart + M.TurnSec;
@@ -1280,6 +1282,7 @@ namespace BattleCore
                 double jit = MoveSim.Hash01(m.P.U.Id, x.Id, 15) * 1.5;
                 if (hit != null)
                 {
+                    if (R.Men.Pairs && (x.Hurt || x.Doomed)) return -10 + jit;   // Г138: раненый и тот, на кого уже идёт смертельный удар
                     if (hit.Contains(x)) return jit;
                     if (x.Foe != null && x.Foe.Alive) return 10 + jit;
                 }
@@ -1824,10 +1827,28 @@ namespace BattleCore
             var P = m.P;
             int n = (int)Math.Max(0, Js.Round(P.U.Soldiers));
             if (n == m.LaidMen) return;
-            int melee = Math.Max(0, m.LaidMen - n - m.ShotDown - m.StruckDown);
+            // Г138: на кого уже идёт смертельный удар (замах начат) или кто ранен и ждёт второго — тех раскладка не снимает: упадут
+            // от удара. Долг стола за ними остаётся (LaidMen больше числа по столу на этих бойцов). Раненый ждёт не дольше HurtMaxSec
+            int pending = 0;
+            if (MenMode && R.Men.Pairs && m.LaidMen >= 0 && !flushDebt)
+                foreach (var x in m.Men) if (x.Alive && x.Doomed && (!x.Hurt || curT - x.HurtAt < R.Men.HurtMaxSec)) pending++;
+            int debt = Math.Max(0, m.LaidMen - n - m.ShotDown - m.StruckDown);
+            pending = Math.Min(pending, debt);
+            // остаток долга раскладка тоже не снимает сразу: его отдадут ближайшие удары (не больше, чем бойцов врага бьёт отряд);
+            // не отдали за PairDebtSec — снимает, как раньше
+            int carry = 0;
+            if (MenMode && R.Men.Pairs && m.LaidMen >= 0 && debt > pending && !flushDebt)
+            {
+                int att = 0; foreach (var (_, sa, sdm) in strikers) if (sdm == m && sa.Alive && sa.Foe != null && sa.Foe.Alive) att++;
+                if (double.IsNaN(m.DebtSince)) m.DebtSince = curT;
+                if (curT - m.DebtSince < R.Men.PairDebtSec) carry = Math.Min(debt - pending, att);
+            }
+            if (carry == 0) m.DebtSince = double.NaN;
+            pending += carry;
+            int melee = debt - pending;
             m.ShotDown = 0; m.StruckDown = 0;
             if (melee > 0) MeleeDeaths(m, melee);
-            m.LaidMen = n;
+            m.LaidMen = n + pending;
             int oldCols = m.Cols, oldNominal = m.NominalCols;
             var figs = Formation.Layout(P.U, MenPerFigure, R);
             var free = Enumerable.Range(0, m.Figs.Count).ToList();

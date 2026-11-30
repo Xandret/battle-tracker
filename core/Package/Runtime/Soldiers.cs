@@ -43,6 +43,20 @@ namespace BattleCore
         // Б2 (Г83): с кем бьётся (враг в досягаемости, null — ни с кем), когда последний раз ударил и когда принял удар на
         // щит (часы боя, NaN — не было) — для рисунка; NextSwing, SwingN — ритм ударов
         public Man Foe;
+        // Г138: свой удар — с начала замаха StT0 до конца возврата StT2 (касание StT1, оружие на цели до StTh); NaN — удара нет.
+        // StKind: 0 колющий, 1 рубящий, 2 сверху; StSide: 0 слева, 1 справа; StZone: 0 голова, 1 корпус, 2 ноги;
+        // StOut: 1 мимо, 2 на щит, 3 отбит оружием, 4 на доспех, 5 ранен, 6 пал. StDone — касание уже было
+        public Man StTarget; public double StT0 = double.NaN, StT1, StTh, StT2; public byte StKind, StSide, StZone, StOut; public bool StDone;
+        // входящий удар (тот же, что у бьющего): кто, касание, конец удержания, исход, сторона, вид, зона — защитнику вынести щит или оружие
+        public Man InFrom; public double InT1 = double.NaN, InTh; public byte InOut, InSide, InKind, InZone;
+        public double LockUntil = double.NaN;   // сцепка после «отбит оружием»: до этого времени оба не бьют
+        public bool Doomed;                     // за бойцом закреплён исход «пал» (долг стола) — другим его не «убивать»
+        // Г138 (Г145): копьё пехоты и пика — опущено на противника SpearAt (у передних шеренг, что бьются) или стоит вертикально.
+        // Копьё конницы — только на натиск: при первом ударе в схватке сломано или брошено (LanceLostAt), меч в руке с SwordAt
+        // (достаёт Men.DrawSwordSec); NaN — копьё при нём. Возвращается, когда отряд вышел из боя и простоял вне его Men.LanceBackSec
+        public bool SpearLow; public Man SpearAt;
+        public double LanceLostAt = double.NaN, SwordAt = double.NaN;
+        public bool Hurt; public byte HurtZone, HurtSide; public double HurtAt = double.NaN;   // ранен, но стоит (рисунок): куда и когда попали
         public bool Shifted;   // Г144: передан цепочкой в соседнюю колонну — идёт туда шагом (Men.ReseatInFight)
         public double SwingAt = double.NaN, ParryAt = double.NaN, NextSwing = double.NaN;
         public int SwingN;
@@ -505,7 +519,7 @@ namespace BattleCore
                     if (s.Fighting && man.Row == 0 && !m.Fleeing)
                     {
                         // Г78: передние касающихся фигурок — шаг к врагу и выпады вперёд-назад
-                        double lunge = M.LungeM + M.LungeAmpM * Math.Sin(time * 2 * Math.PI / M.LungeSec + hu * 6.283);
+                        double lunge = M.LungeM + (M.Pairs ? 0 : M.LungeAmpM * Math.Sin(time * 2 * Math.PI / M.LungeSec + hu * 6.283));
                         hx += s.FightX * lunge; hy += s.FightY * lunge;
                     }
                     double cx = (hx - man.X) / M.Tau, cy = (hy - man.Y) / M.Tau;
