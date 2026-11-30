@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><title>Интерфейс — предпросмотр стиля</title>
+<style>
+/* Предпросмотр стиля интерфейса: те же размеры и цвета, что в PlayHud.uss; раскладка — flex, как в UI Toolkit */
+:root { --ink:#ece4d0; --ink-dim:#b3a78f; --ink-faint:#7d735f; --gold:#d9ad55; --gold-bright:#f3d283; --gold-deep:#8a6526;
+        --edge:#6e532a; --edge-dark:#33271a; --side1:#b5372b; --side2:#2f63a8; --hp:#79b356; --morale:#d8b545; }
+html,body { margin:0; background:#222; }
+* { box-sizing:border-box; }
+.hud, .hud * { display:flex; flex-direction:column; position:relative; min-width:0; }
+.hud { position:relative; width:1600px; height:900px; overflow:hidden; color:var(--ink); font:13px "Palatino Linotype","Book Antiqua",Georgia,serif;
+       background: radial-gradient(ellipse at 40% 45%, #9aa75c 0%, #879650 55%, #6f7f42 100%); }
+.frame { border-style:solid; border-width:14px; border-image:url(panel_frame.png) 28 fill / 14px stretch; }
+.frame > * { margin:-14px; }            /* в USS рамка — фон, а не border: содержимое считает отступ от края панели */
+.frame > .pad { margin:-14px; }
+/* верх */
+.top-bar { position:absolute; top:10px; left:0; right:0; align-items:center; }
+.top-box > .pad { flex-direction:row; align-items:center; padding:10px 12px 10px 20px; }
+.turn-block { align-items:center; padding-right:16px; margin-right:16px; border-right:1px solid var(--gold-deep); }
+.turn-caption { font-size:10px; color:var(--ink-dim); letter-spacing:2px; }
+.turn-number { font-size:26px; font-weight:bold; color:var(--gold-bright); line-height:30px; }
+.phase-block { width:330px; margin-right:14px; }
+.phase-text { font-size:15px; font-weight:bold; color:var(--gold-bright); letter-spacing:1px; }
+.phase-sub { font-size:11px; color:var(--ink-dim); min-height:28px; display:block; }
+.progress { height:5px; margin-top:5px; background:#15110b; border-radius:2px; }
+.progress-fill { height:100%; width:38%; background:var(--gold); border-radius:2px; }
+.tile { border-style:solid; border-width:8px; border-image:url(b_norm.png) 16 fill / 8px stretch; }
+.go-button { width:124px; height:48px; border-image-source:url(g_norm.png); align-items:center; justify-content:center; }
+.go-button > span { margin:-8px; font-size:20px; font-weight:bold; letter-spacing:3px; color:#2a1d0a; display:block; }
+.go-button.h { border-image-source:url(g_hover.png); } .go-button.d { border-image-source:url(g_down.png); }
+.power { margin-top:6px; width:660px; }
+.power > .pad { flex-direction:row; align-items:center; padding:7px 14px; }
+.power-name { flex:1 1 0; font-size:12px; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+.power-name.right { text-align:right; }
+.power-num { flex-shrink:0; margin:0 6px; font-size:12px; font-weight:bold; color:var(--gold-bright); }
+.power-bar { flex-direction:row; flex-shrink:0; width:220px; height:10px; margin:0 4px; border:1px solid #15100a; }
+.seg1 { background:var(--side1); width:54%; } .seg2 { background:var(--side2); width:46%; }
+/* низ */
+.bottom-dock { position:absolute; left:320px; right:360px; bottom:8px; align-items:center; }
+.orders-bar { margin-bottom:4px; }
+.orders-bar > .pad { flex-direction:row; flex-wrap:wrap; justify-content:center; padding:7px 8px; }
+.order-btn { width:74px; height:56px; margin:2px; }
+.order-btn > .in { margin:-8px; padding:5px 6px 3px 6px; flex-grow:1; }
+.order-btn.h { border-image-source:url(b_hover.png); } .order-btn.d { border-image-source:url(b_down.png); }
+.order-btn.on { border-image-source:url(b_on.png); } .order-btn.off { border-image-source:url(b_off.png); }
+.order-top { flex-direction:row; align-items:flex-start; justify-content:space-between; height:26px; flex-shrink:0; }
+.order-icon { width:24px; height:24px; flex-shrink:0; color:var(--ink); }
+.order-key { flex-shrink:0; min-width:16px; height:15px; padding:0 3px; font-size:10px; font-weight:bold; line-height:13px; text-align:center; display:block;
+             color:var(--gold); background:#15110b; border:1px solid var(--edge); border-radius:3px; white-space:nowrap; }
+.order-label { margin-top:2px; font-size:11px; color:var(--ink-dim); text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
+.order-btn.h .order-label, .order-btn.h .order-icon { color:var(--ink); }
+.order-btn.on .order-label { color:#fff3d0; } .order-btn.on .order-icon { color:#fff3d0; }
+.order-btn.d .in { padding-top:6px; }
+.order-btn.off .order-icon, .order-btn.off .order-label, .order-btn.off .order-key { opacity:.38; }
+.side-tabs { flex-direction:row; align-self:center; }
+.side-tab { padding:4px 16px; margin:0 2px; font-size:12px; font-weight:bold; color:var(--ink-faint); background:rgba(40,33,24,.96);
+            border-radius:6px 6px 0 0; border-top:3px solid var(--edge-dark); display:block; }
+.side-tab.on { color:var(--ink); background:rgba(26,20,13,.97); border-top-color:var(--side1); }
+.cards-row > .pad { flex-direction:row; padding:12px 12px 10px 12px; }
+.card { width:88px; height:108px; margin:0 3px; border-image-source:url(c_norm.png); }
+.card > .in { margin:-8px; padding:8px 5px 5px 5px; flex-grow:1; }
+.card.h { border-image-source:url(c_hover.png); top:-2px; }
+.card.sel { border-image-source:url(c_sel.png); top:-6px; outline:2px solid var(--gold-bright); outline-offset:-2px; border-radius:5px; }
+.card.flag { border-image-source:url(c_flag.png); }
+.card-stripe { position:absolute; left:3px; right:3px; top:2px; height:3px; background:var(--side1); border-radius:2px; }
+.card-top { flex-direction:row; align-items:center; justify-content:space-between; height:30px; flex-shrink:0; }
+.card-order,.card-slot { width:18px; height:18px; flex-shrink:0; color:var(--ink-dim); }
+.card-state { width:18px; height:18px; color:#e0806a; }
+.card-icon { width:30px; height:30px; flex-shrink:0; color:var(--ink); }
+.card-name { height:26px; font-size:10px; text-align:center; justify-content:center; overflow:hidden; line-height:12px; }
+.card-flag { height:26px; font-size:9px; font-weight:bold; text-align:center; justify-content:center; color:#f2e6cc; background:rgba(150,45,32,.9); border-radius:2px; }
+.card-foot { flex-direction:row; align-items:center; justify-content:center; overflow:hidden; }
+.card-men { font-size:13px; font-weight:bold; }
+.card-ai { flex-shrink:0; margin-left:4px; padding:0 2px; font-size:9px; font-weight:bold; color:#9fb8d8; background:rgba(20,30,45,.85); border-radius:2px; }
+.bar { height:5px; margin-top:3px; background:#15110b; border-radius:2px; }
+.bar-fill { height:100%; background:var(--hp); border-radius:2px; } .bar-fill.morale { background:var(--morale); }
+/* стенд состояний */
+.stand { position:absolute; left:40px; top:300px; }
+.stand > .pad { padding:12px 16px; }
+.stand-title { font-size:15px; font-weight:bold; color:var(--gold-bright); letter-spacing:1px; padding-bottom:5px; margin-bottom:8px; border-bottom:1px solid var(--gold-deep); }
+.stand-row { flex-direction:row; align-items:flex-end; }
+.stand-col { align-items:center; margin-right:10px; }
+.stand-cap { font-size:11px; color:var(--ink-dim); margin-top:4px; }
+svg { display:block; }
+</style></head><body>
+<div class="hud" id="hud">
+  <div class="top-bar">
+    <div class="top-box frame"><div class="pad">
+      <div class="turn-block"><span class="turn-caption">ХОД</span><span class="turn-number">3</span></div>
+      <div class="phase-block"><span class="phase-text">Приказы</span><span class="phase-sub">ЛКМ — тянуть отряд · ПКМ протяжкой — встать линией под углом · Q/E — повернуть</span>
+        <div class="progress"><div class="progress-fill"></div></div></div>
+      <div class="go-button tile"><span>ХОД!</span></div>
+    </div></div>
+    <div class="power frame"><div class="pad">
+      <span class="power-name">Королевство Пикшарп</span><span class="power-num">5000</span>
+      <div class="power-bar"><div class="seg1"></div><div class="seg2"></div></div>
+      <span class="power-num">видно ≈ 4200</span><span class="power-name right">Вольные города Даратоны</span>
+    </div></div>
+  </div>
+
+  <div class="stand frame"><div class="pad">
+    <span class="stand-title">Состояния кнопки приказа</span>
+    <div class="stand-row" id="states"></div>
+    <span class="stand-title" style="margin-top:14px">Кнопка хода</span>
+    <div class="stand-row">
+      <div class="stand-col"><div class="go-button tile"><span>ХОД!</span></div><span class="stand-cap">обычная</span></div>
+      <div class="stand-col"><div class="go-button tile h"><span>ХОД!</span></div><span class="stand-cap">наведена</span></div>
+      <div class="stand-col"><div class="go-button tile d"><span>ХОД!</span></div><span class="stand-cap">нажата</span></div>
+    </div>
+  </div></div>
+
+  <div class="bottom-dock">
+    <div class="orders-bar frame"><div class="pad" id="orders"></div></div>
+    <div class="side-tabs"><span class="side-tab on">Пикшарп</span><span class="side-tab">Даратоны</span><span class="side-tab">Все</span><span class="side-tab" style="color:var(--gold);margin-left:10px">Вид: ГМ</span></div>
+    <div class="cards-row frame"><div class="pad" id="cards"></div></div>
+  </div>
+</div>
+<script>
+// значки — контуры SVG в поле 24 × 24: F — заливка, E — заливка «чёт-нечет» (с вырезом), S<толщина> — линия; O cx cy r — круг
+const ICONS = {
+  move:    ["F:M20 4 L20 13 L16.8 9.8 L8 18.6 L5.4 16 L14.2 7.2 L11 4 Z", "F:O 4.3 19.7 1.3"],
+  attack:  ["F:M7.15 15.15 L17.15 5.15 L21 3 L18.85 6.85 L8.85 16.85 Z", "S2:M5.2 14.2 L9.8 18.8", "S2:M7.5 16.5 L5 19", "F:O 4.2 19.8 1.4",
+            "F:M16.85 15.15 L6.85 5.15 L3 3 L5.15 6.85 L15.15 16.85 Z", "S2:M18.8 14.2 L14.2 18.8", "S2:M16.5 16.5 L19 19", "F:O 19.8 19.8 1.4"],
+  charge:  ["S2.2:M4 20 L17 7", "F:M21.5 2.5 L18.9 7.9 L16.1 5.1 Z", "F:M15 9 L18.8 13.6 L12 12 Z", "S1.6:M2.5 9 L8 9", "S1.6:M2 13 L6 13"],
+  hold:    ["E:M12 2.5 L20 5.5 V12 C20 16.5 16.5 19.8 12 21.5 C7.5 19.8 4 16.5 4 12 V5.5 Z M12 4.9 L17.8 7.1 V12 C17.8 15.2 15.4 17.7 12 19.1 C8.6 17.7 6.2 15.2 6.2 12 V7.1 Z", "F:O 12 11.6 2.4"],
+  retreat: ["F:M4 3.5 H20 V6 H4 Z", "F:M10.5 8.5 H13.5 V15.5 H17.5 L12 21.5 L6.5 15.5 H10.5 Z"],
+  rally:   ["S2.2:M6 22 V3", "F:M7 3.5 H20 L16.5 8 L20 12.5 H7 Z"],
+  cancel:  ["S3:M6.5 6.5 L17.5 17.5", "S3:M17.5 6.5 L6.5 17.5"],
+  wall:    ["E:M3 21 V7 H7 V10 H10.5 V7 H13.5 V10 H17 V7 H21 V21 Z M10 21 V16.5 C10 13.8 14 13.8 14 16.5 V21 Z"],
+  duel:    ["F:O 6 5.5 2.5", "F:O 18 5.5 2.5", "S2.4:M6 10 V21", "S2.4:M18 10 V21", "S1.6:M8 16 L16 8.5", "S1.6:M16 16 L8 8.5"],
+  "f-line":["F:O 4 10 1.4","F:O 8 10 1.4","F:O 12 10 1.4","F:O 16 10 1.4","F:O 20 10 1.4","F:O 4 14 1.4","F:O 8 14 1.4","F:O 12 14 1.4","F:O 16 14 1.4","F:O 20 14 1.4"],
+  infantry:["S1.8:M12 3 V17", "S1.8:M8 15 H16", "S1.8:M12 17 V21", "F:M12 2 L10.5 5 L13.5 5 Z"],
+  pike:    ["S1.8:M5 21 L18 4", "F:M20 2 L15 4 L18 7 Z", "S1.8:M7 15 L11 19"],
+  archer:  ["S1.8:M7 3 C17 7 17 17 7 21", "S1.8:M7 3 V21", "S1.8:M4 12 H19", "F:M21 12 L17 10 L17 14 Z"],
+  cavalry: ["S1.8:M6.6 15.5 C2 8 8 3.5 12 4 C16 3.5 22 8 17.4 15.5", "S1.8:M6.6 15.5 L6 20", "S1.8:M17.4 15.5 L18 20", "F:O 7 9 .9", "F:O 17 9 .9", "F:O 12 5 .9"],
+  flee:    ["S1.8:M6 21 L9 12", "S1.8:M10 10 L12 3", "F:M12 4 L20 7 L12 10 Z"],
+  fight:   ["S1.8:M12 3 V9", "S1.8:M12 15 V21", "S1.8:M3 12 H9", "S1.8:M15 12 H21", "S1.8:M6 6 L9 9", "S1.8:M18 18 L15 15", "S1.8:M18 6 L15 9", "S1.8:M6 18 L9 15"],
+};
+function path(d) { return d.replace(/O\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)/g, (_, x, y, r) => { x=+x; y=+y; r=+r; return `M${x+r} ${y} A${r} ${r} 0 1 0 ${x-r} ${y} A${r} ${r} 0 1 0 ${x+r} ${y} Z`; }); }
+function icon(kind, cls) {
+  const parts = (ICONS[kind] || []).map(s => { const i = s.indexOf(':'), t = s.slice(0, i), d = path(s.slice(i + 1));
+    if (t[0] === 'S') return `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${t.slice(1) || 1.8}" stroke-linecap="round" stroke-linejoin="round"/>`;
+    return `<path d="${d}" fill="currentColor" fill-rule="${t === 'E' ? 'evenodd' : 'nonzero'}"/>`; }).join('');
+  return `<div class="${cls}"><svg viewBox="0 0 24 24" width="100%" height="100%">${parts}</svg></div>`;
+}
+function order(kind, label, key, st) {
+  return `<div class="order-btn tile ${st || ''}"><div class="in"><div class="order-top"${key ? '' : ' style="justify-content:center"'}>${icon(kind, 'order-icon')}${key ? `<span class="order-key">${key}</span>` : ''}</div><span class="order-label">${label}</span></div></div>`;
+}
+const O = [["move","Идти","ПКМ",""],["attack","Атаковать","ПКМ","h"],["charge","Натиск","Alt","on"],["hold","Держать","Д",""],["retreat","Отступить","О",""],["rally","Сплотить","С","off"],["cancel","Отменить","⌫",""],["f-line","Строй","▴",""],["wall","На стену","Н","off"],["duel","Поединок","П",""]];
+document.getElementById('orders').innerHTML = O.map(o => order(...o)).join('');
+document.getElementById('states').innerHTML = [["","обычная"],["h","наведена"],["d","нажата"],["on","включена"],["off","недоступна"]]
+  .map(([s, cap]) => `<div class="stand-col">${order("attack", "Атаковать", "ПКМ", s)}<span class="stand-cap">${cap}</span></div>`).join('');
+function card(kind, name, men, hp, mo, o) { o = o || {};
+  return `<div class="card tile ${o.cls || ''}"><div class="in"><div class="card-stripe"></div>
+    <div class="card-top">${icon(o.order || 'hold', 'card-order')}${icon(kind, 'card-icon')}<div class="card-slot">${o.state ? icon(o.state, 'card-state') : ''}</div></div>
+    ${o.flag ? `<span class="card-flag">${o.flag}</span>` : `<span class="card-name">${name}</span>`}
+    <div class="card-foot"><span class="card-men">${men}</span>${o.ai ? '<span class="card-ai">ИИ</span>' : ''}</div>
+    <div class="bar"><div class="bar-fill" style="width:${hp}%"></div></div><div class="bar"><div class="bar-fill morale" style="width:${mo}%"></div></div></div></div>`;
+}
+document.getElementById('cards').innerHTML = [
+  card("infantry", "Пехота Арнора", 1000, 100, 80, {order: "move"}),
+  card("infantry", "Пехота Арнора II", 874, 87, 62, {order: "attack", state: "fight", cls: "h"}),
+  card("archer", "Лучники Арнора", 1000, 100, 75, {ai: true}),
+  card("cavalry", "Королевская стража", 1000, 100, 90, {order: "charge", cls: "sel"}),
+  card("pike", "Пикинёры", 412, 41, 8, {order: "retreat", state: "flee", flag: "БЕЖИТ", cls: "flag"}),
+].join('');
+// просмотр участка крупно: index.html?x=380&y=640&z=2 — сдвиг и увеличение
+const q = new URLSearchParams(location.search), hud = document.getElementById('hud');
+if (q.has('x') || q.has('z')) { const z = +(q.get('z') || 1); hud.style.transformOrigin = '0 0'; hud.style.transform = `scale(${z}) translate(${-(q.get('x') || 0)}px, ${-(q.get('y') || 0)}px)`; }
+</script></body></html>

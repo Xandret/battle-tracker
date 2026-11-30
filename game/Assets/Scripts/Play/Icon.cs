@@ -1,7 +1,11 @@
 // ═══════════ Icon.cs — значки интерфейса игры, нарисованные кодом (Painter2D) ═══════════
 // Без файлов картинок: контуры в поле 24 × 24, цвет — из USS (color), размер — из USS (width, height).
+// Значки приказов (Г145) заданы контурами SVG (таблица Paths): те же строки стоят в docs/ui-style/index.html, где их
+// рисует браузер, — значок можно править и смотреть без Unity. Остальные значки — прежним кодом ниже.
 // Приказы: move, attack, charge, hold, retreat, rally, cancel; рода войск: infantry, pike, archer, crossbow, cavalry,
 // militia, guard; состояния: fight, flee, broken, gone.
+using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -13,6 +17,85 @@ namespace Journal.Play
         string kind = "move";
         [UxmlAttribute]
         public string Kind { get => kind; set { kind = value; MarkDirtyRepaint(); } }
+
+        // Контуры SVG в поле 24 × 24, по частям: «F:» — заливка, «E:» — заливка «чёт-нечет» (внутренний контур — вырез),
+        // «S<толщина>:» — линия со скруглёнными концами. Команды M L H V C Z — как в SVG (только заглавные, абсолютные);
+        // «O cx cy r» — круг (в SVG такой команды нет, предпросмотр переводит её в две дуги).
+        static readonly Dictionary<string, string[]> Paths = new Dictionary<string, string[]>
+        {
+            // идти: сплошная стрелка вперёд-вправо и точка следа
+            ["move"] = new[] { "F:M20 4 L20 13 L16.8 9.8 L8 18.6 L5.4 16 L14.2 7.2 L11 4 Z", "F:O 4.3 19.7 1.3" },
+            // атаковать: два скрещённых меча — клинок, гарда, рукоять, навершие
+            ["attack"] = new[]
+            {
+                "F:M7.15 15.15 L17.15 5.15 L21 3 L18.85 6.85 L8.85 16.85 Z", "S2:M5.2 14.2 L9.8 18.8", "S2:M7.5 16.5 L5 19", "F:O 4.2 19.8 1.4",
+                "F:M16.85 15.15 L6.85 5.15 L3 3 L5.15 6.85 L15.15 16.85 Z", "S2:M18.8 14.2 L14.2 18.8", "S2:M16.5 16.5 L19 19", "F:O 19.8 19.8 1.4",
+            },
+            // натиск: копьё с флажком и полосы скорости
+            ["charge"] = new[] { "S2.2:M4 20 L17 7", "F:M21.5 2.5 L18.9 7.9 L16.1 5.1 Z", "F:M15 9 L18.8 13.6 L12 12 Z", "S1.6:M2.5 9 L8 9", "S1.6:M2 13 L6 13" },
+            // держать: щит с умбоном
+            ["hold"] = new[]
+            {
+                "E:M12 2.5 L20 5.5 V12 C20 16.5 16.5 19.8 12 21.5 C7.5 19.8 4 16.5 4 12 V5.5 Z M12 4.9 L17.8 7.1 V12 C17.8 15.2 15.4 17.7 12 19.1 C8.6 17.7 6.2 15.2 6.2 12 V7.1 Z",
+                "F:O 12 11.6 2.4",
+            },
+            // отступить: черта фронта и стрелка назад
+            ["retreat"] = new[] { "F:M4 3.5 H20 V6 H4 Z", "F:M10.5 8.5 H13.5 V15.5 H17.5 L12 21.5 L6.5 15.5 H10.5 Z" },
+            // сплотить: знамя с косицами на древке
+            ["rally"] = new[] { "S2.2:M6 22 V3", "F:M7 3.5 H20 L16.5 8 L20 12.5 H7 Z" },
+            ["cancel"] = new[] { "S3:M6.5 6.5 L17.5 17.5", "S3:M17.5 6.5 L6.5 17.5" },
+            // на стену: зубчатая стена с аркой ворот
+            ["wall"] = new[] { "E:M3 21 V7 H7 V10 H10.5 V7 H13.5 V10 H17 V7 H21 V21 Z M10 21 V16.5 C10 13.8 14 13.8 14 16.5 V21 Z" },
+            // поединок: двое, клинки скрещены
+            ["duel"] = new[] { "F:O 6 5.5 2.5", "F:O 18 5.5 2.5", "S2.4:M6 10 V21", "S2.4:M18 10 V21", "S1.6:M8 16 L16 8.5", "S1.6:M16 16 L8 8.5" },
+        };
+
+        // одна часть значка: разбор строки контура и рисование; x0, y0 — сдвиг поля 24 × 24, s — масштаб
+        static void DrawPart(Painter2D p, string part, float x0, float y0, float s)
+        {
+            int colon = part.IndexOf(':');
+            string tag = part.Substring(0, colon), d = part.Substring(colon + 1);
+            int i = 0;
+            float Num()
+            {
+                while (i < d.Length && (d[i] == ' ' || d[i] == ',')) i++;
+                int from = i;
+                while (i < d.Length && (char.IsDigit(d[i]) || d[i] == '.' || d[i] == '-')) i++;
+                return float.Parse(d.Substring(from, i - from), CultureInfo.InvariantCulture);
+            }
+            Vector2 P(float px, float py) => new Vector2(x0 + px * s, y0 + py * s);
+            float x = 0, y = 0;
+            p.BeginPath();
+            while (i < d.Length)
+            {
+                char c = d[i++];
+                switch (c)
+                {
+                    case 'M': x = Num(); y = Num(); p.MoveTo(P(x, y)); break;
+                    case 'L': x = Num(); y = Num(); p.LineTo(P(x, y)); break;
+                    case 'H': x = Num(); p.LineTo(P(x, y)); break;
+                    case 'V': y = Num(); p.LineTo(P(x, y)); break;
+                    case 'C':
+                    {
+                        float x1 = Num(), y1 = Num(), x2 = Num(), y2 = Num(); x = Num(); y = Num();
+                        p.BezierCurveTo(P(x1, y1), P(x2, y2), P(x, y)); break;
+                    }
+                    case 'O':
+                    {
+                        float cx = Num(), cy = Num(), r = Num();
+                        p.MoveTo(P(cx + r, cy)); p.Arc(P(cx, cy), r * s, Angle.Degrees(0), Angle.Degrees(360)); p.ClosePath();
+                        x = cx + r; y = cy; break;
+                    }
+                    case 'Z': p.ClosePath(); break;
+                }
+            }
+            if (tag[0] == 'S')
+            {
+                p.lineWidth = (tag.Length > 1 ? float.Parse(tag.Substring(1), CultureInfo.InvariantCulture) : 1.8f) * s;
+                p.Stroke();
+            }
+            else p.Fill(tag == "E" ? FillRule.OddEven : FillRule.NonZero);
+        }
 
         public Icon() { generateVisualContent += Draw; AddToClassList("icon"); pickingMode = PickingMode.Ignore; }
         public Icon(string kind) : this() { Kind = kind; }
@@ -26,6 +109,7 @@ namespace Journal.Play
             var col = resolvedStyle.color;
             p.strokeColor = col; p.fillColor = col;
             p.lineWidth = 1.8f * s; p.lineCap = LineCap.Round; p.lineJoin = LineJoin.Round;
+            if (Paths.TryGetValue(kind ?? "", out var parts)) { foreach (var part in parts) DrawPart(p, part, ox, oy, s); return; }   // значки приказов — контурами SVG
             Vector2 P(float x, float y) => new Vector2(ox + x * s, oy + y * s);
             void Line(params float[] xy) { p.BeginPath(); p.MoveTo(P(xy[0], xy[1])); for (int i = 2; i < xy.Length; i += 2) p.LineTo(P(xy[i], xy[i + 1])); p.Stroke(); }
             void Poly(params float[] xy) { p.BeginPath(); p.MoveTo(P(xy[0], xy[1])); for (int i = 2; i < xy.Length; i += 2) p.LineTo(P(xy[i], xy[i + 1])); p.ClosePath(); p.Fill(); }

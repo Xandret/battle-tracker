@@ -3,7 +3,7 @@
     <ui:VisualElement name="hud" class="hud" picking-mode="Ignore">
         <ui:VisualElement name="tags" class="tags" picking-mode="Ignore" />
         <ui:VisualElement name="topBar" class="top-bar" picking-mode="Ignore">
-            <ui:VisualElement name="topBox" class="top-box panel">
+            <ui:VisualElement name="topBox" class="top-box panel frame">
                 <ui:VisualElement class="turn-block">
                     <ui:Label text="ХОД" class="turn-caption" />
                     <ui:Label name="turnNumber" text="1" class="turn-number" />
@@ -23,7 +23,7 @@
                     <ui:Button name="speed4" text="×4" class="speed-btn" />
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement name="power" class="power panel">
+            <ui:VisualElement name="power" class="power panel frame">
                 <ui:Label name="powerName1" text="" class="power-name" />
                 <ui:Label name="powerNum1" text="" class="power-num" />
                 <ui:VisualElement class="power-bar">
@@ -55,9 +55,9 @@
         </ui:VisualElement>
 
         <ui:VisualElement name="bottomDock" class="bottom-dock" picking-mode="Ignore">
-            <ui:VisualElement name="ordersBar" class="orders-bar panel" />
+            <ui:VisualElement name="ordersBar" class="orders-bar panel frame" />
             <ui:VisualElement name="sideTabs" class="side-tabs" />
-            <ui:VisualElement name="cardsRow" class="cards-row panel" />
+            <ui:VisualElement name="cardsRow" class="cards-row panel frame" />
         </ui:VisualElement>
 
         <ui:VisualElement name="tip" class="tip panel hidden" picking-mode="Ignore">

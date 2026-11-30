@@ -331,13 +331,17 @@ namespace Journal.Play
                 var l = new Label(label); l.AddToClassList("order-label"); l.pickingMode = PickingMode.Ignore; b.Add(l);
                 b.tooltip = tipText;
                 if (act != null) b.RegisterCallback<ClickEvent>(_ => act());
+                // состояние «нажата» (USS: .is-down — вдавленная плитка): у простого элемента нет :active, ставим класс сами
+                b.RegisterCallback<PointerDownEvent>(_ => b.AddToClassList("is-down"));
+                b.RegisterCallback<PointerUpEvent>(_ => b.RemoveFromClassList("is-down"));
+                b.RegisterCallback<PointerLeaveEvent>(_ => b.RemoveFromClassList("is-down"));
                 return b;
             }
             void Add(string kind, string label, string key, System.Action act, string tipText) { var b = Btn(kind, label, key, act, tipText); ordersBar.Add(b); orderBtn[kind] = b; }
             // ряд строев — над панелью приказов
             if (formPop == null)
             {
-                formPop = new VisualElement(); formPop.AddToClassList("formation-pop"); formPop.AddToClassList("hidden");
+                formPop = new VisualElement(); formPop.AddToClassList("formation-pop"); formPop.AddToClassList("panel"); formPop.AddToClassList("frame"); formPop.AddToClassList("hidden");
                 ordersBar.parent.Insert(ordersBar.parent.IndexOf(ordersBar), formPop);
             }
             formPop.Clear();
