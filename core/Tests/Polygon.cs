@@ -596,8 +596,11 @@ static class Polygon
                     last = t; double now = clock + t;
                     if (DumpEvery > 0 && DumpFile != null && Math.Abs(now - Math.Round(now / DumpEvery) * DumpEvery) < 0.099 && now >= DumpFrom && now <= DumpTo)
                         using (var w = System.IO.File.AppendText(DumpFile))
+                        {
+                            foreach (var m in ms) w.WriteLine(FormattableString.Invariant($"#;{now:0.0};{m.P.U.Name};{m.P.X:0};{m.P.Y:0};курс {m.P.Facing:0};приказ {(m.Order == null ? "нет" : m.Order.Kind + " цель " + m.Order.TargetId + " → " + m.Order.X.ToString("0") + "," + m.Order.Y.ToString("0"))};в схватке {(m.InMelee ? 1 : 0)};колонн {m.Cols}/{m.NominalCols};id {m.P.U.Id};бежит {(m.Fleeing ? 1 : 0)}"));
                             foreach (var m in ms) foreach (var man in m.Men.Where(x => x.Alive))
                             { var h = Soldiers.HomeOf(m, man); w.WriteLine(FormattableString.Invariant($"{now:0.0};{m.P.U.Name};{man.Id};{man.X:0.00};{man.Y:0.00};{man.Facing:0};{h.x:0.00};{h.y:0.00};{(man.WasRigid ? 1 : 0)}")); }
+                        }
                     foreach (var m in ms)
                     {
                         var u = m.P.U; bool horse = BattleMap.IsHorse(u);
