@@ -3,7 +3,8 @@
 // (A — неровность края). Вид в точке — доля каждого вида среди четырёх ближних клеток плюс шум: край идёт по границе
 // клеток, но живой. Сверху: пятна, сухая трава на лугу, лужи на болоте, тёмная кромка воды и светлая отмель, обводка
 // построек, светотень холмов (свет справа сверху). «Бумага» — горизонтали, тетрадная клетка 10 м, зерно — по клавише
-// F9 (глобальная _JPaper, FieldLook.cs), по умолчанию выключена (Г145).
+// F9 (глобальная _JPaper, FieldLook.cs), по умолчанию выключена (Г145). Вблизи — мелочи земли (кочки, штрихи травы,
+// цветы, камешки); поверх — вытоптанность от прошедших отрядов (карта износа _JWear, FieldMarks.cs).
 Shader "Journal/Ground"
 {
     Properties
@@ -30,6 +31,15 @@ Shader "Journal/Ground"
             TEXTURE2D(_Pal);
             float4 _Info;
             float _JPaper;   // глобальная: 1 — «бумага» (горизонтали, клетка 10 м, зерно), 0 — чистое поле; ставит FieldLook
+
+            TEXTURE2D(_JWear);       // глобальная: карта вытоптанности (R — износ 0…1), клетка ~1 м; ставит FieldMarks
+            float4 _JWearInfo;       // глобальная: x, y — 1 / размер карты в метрах; z — 1: карта износа есть
+
+            static const float NearPx = 0.12;       // м в пикселе: ближе этого (≈ 8 px на метр) проступают мелочи земли, к 0,06 — в полную силу
+            static const float SpeckCellM = 0.4;    // шаг решётки цветов и камешков, м
+            static const float SpeckShare = 0.03;   // доля узлов решётки с точкой: примерно одна на 5 м²
+            static const float WearSeen = 0.03;     // износ, с которого след заметен (трава начинает желтеть)
+            static const float WearBare = 0.45;     // износ, с которого проступает голая земля
 
             struct Attributes { float4 positionOS : POSITION; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 map : TEXCOORD0; };
@@ -113,6 +123,49 @@ Shader "Journal/Ground"
                     if (dry > 0.58) { float a = (dry - 0.58) * 1.4; col += (float3(196, 184, 118) / 255 - col) * a * float3(1, 0.7, 0.6); }
                 }
                 else if (k == 10 && VN(m / 3.2, 8) > 0.6) col = float3(92, 118, 112) / 255;
+                bool soil = !Wet(k) && !Built(k) && k != 9;                 // не вода, не постройка, не мост
+                bool grass = k == 1 || k == 5 || k == 6 || k == 10;         // растёт трава: поле, кустарник, лес, болото
+                // земля вблизи (Г145): чем ближе камера, тем больше мелочей — кочки, штрихи травы, редкие цветы и камешки
+                float nearK = soil ? saturate((NearPx - px) / (NearPx * 0.5)) : 0;
+                if (nearK > 0)
+                {
+                    float clump = VN(m / 0.9, 11) - 0.5, fine = VN(m / 0.22, 12) - 0.5;
+                    f += nearK * (0.07 * clump + (grass ? 0.06 : 0.035) * fine);
+                    if (grass)
+                    {
+                        // штрихи травы — шум, вытянутый в одну сторону, будто траву причесал ветер; кочки — темнее и зеленее
+                        f += nearK * 0.07 * (VN(float2(m.x * 9 + m.y * 2.5, m.y * 1.6 - m.x * 0.4), 13) - 0.5);
+                        col = lerp(col, col * float3(0.93, 1.04, 0.86), nearK * saturate(clump * 2));
+                    }
+                    // редкие точки по решётке SpeckCellM: на траве — белые и жёлтые цветы и тёмные кустики, на голой земле — камешки
+                    float2 gc = floor(m / SpeckCellM); int gx = (int)gc.x, gy = (int)gc.y;
+                    float hs = H01(gx, gy, 14);
+                    if (hs < SpeckShare)
+                    {
+                        float2 sc = (gc + 0.2 + 0.6 * float2(H01(gx, gy, 15), H01(gx, gy, 16))) * SpeckCellM;
+                        float sr = 0.035 + 0.03 * frac(hs * 331.0);                       // радиус точки 3,5–6,5 см
+                        float sa = saturate((sr - length(m - sc)) / max(px, 1e-3)) * nearK;
+                        float u3 = hs / SpeckShare;
+                        float3 dc = grass ? (u3 < 0.3 ? float3(236, 230, 196) / 255 : u3 < 0.5 ? float3(226, 196, 84) / 255 : col * 0.72)
+                                          : col * (u3 < 0.5 ? 0.74 : 1.16);
+                        col = lerp(col, dc, sa);
+                    }
+                }
+                // вытоптанность (Г145, FieldMarks.cs): где прошли и стояли отряды — трава примята и желтее, где дрались
+                // и топтали долго — голая земля. Край следа рвёт шум, чтобы не было видно клеток карты износа.
+                // Дорога, скалы и мостовая не меняются — на них нечему мяться
+                if (_JWearInfo.z > 0.5 && soil && k != 2 && k != 11 && k != 19)
+                {
+                    float wr = SAMPLE_TEXTURE2D_LOD(_JWear, sampler_LinearClamp, m * _JWearInfo.xy, 0).r;
+                    if (wr > 0.004)
+                    {
+                        wr = saturate(wr * (0.7 + 0.6 * VN(m / 1.7, 21)) + (VN(m / 0.45, 22) - 0.5) * 0.25 * wr);
+                        float3 flatC = k == 4 ? float3(206, 204, 198) / 255 : grass ? float3(150, 146, 92) / 255 : col * 0.9;   // снег сереет, трава желтеет, песок темнеет
+                        float3 dirtC = k == 4 ? float3(150, 134, 112) / 255 : float3(124, 104, 72) / 255;                       // слякоть и голая земля
+                        col = lerp(col, flatC, smoothstep(WearSeen, 0.4, wr) * 0.75);
+                        col = lerp(col, dirtC, smoothstep(WearBare, 0.9, wr) * 0.85);
+                    }
+                }
                 // соседи на толщину кромки: вода — тёмная кромка, суша рядом — сырая полоса; постройки — обводка
                 float E = max(0.3, px * 1.2);
                 int n1 = KindAt(m + float2(-E, 0)), n2 = KindAt(m + float2(E, 0)), n3 = KindAt(m + float2(0, -E)), n4 = KindAt(m + float2(0, E));

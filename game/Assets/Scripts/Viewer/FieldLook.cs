@@ -27,6 +27,7 @@ namespace Journal.Viewer
             var go = new GameObject("Облик: поле и свет");
             DontDestroyOnLoad(go);
             go.AddComponent<FieldLook>();
+            go.AddComponent<FieldMarks>();   // следы боя: вытоптанная трава, пыль, обломки
         }
 
         void Update()
