@@ -999,7 +999,7 @@ namespace Journal.Viewer
                  if (m.Ap >= 0) oy -= 0.16f * (ap < 0.3f || ap > 0.62f ? 0 : ap < 0.43f ? Ease((ap - 0.3f) / 0.13f) : 1 - Ease((ap - 0.43f) / 0.19f));   // поединок: шаг в удар, в такт ему
                  rot += (kind == "swing" ? 0.5f : kind == "chop" ? -0.22f : 0.3f) * Twist(ap); }   // Р3: корпус 15–30° по удару
             if (cheer && !m.Atk) oy -= 0.05f * Mathf.Max(0, Mathf.Sin(t * 9 + ph0 * 6.283f));   // ликуют — подпрыгивают
-            if (m.Parry >= 0) { float c = 1 - m.Parry / 0.35f; oy += 0.12f * c * c; }   // принял удар на щит — толкнуло назад
+            // Алекс 30.11.2026: тело от удара в рукопашной не отбрасывает — отлетает щит (Р5)
             bool guard = m.Brace > 0 && (!m.Atk || ap < 0.22f || ap > 0.66f);   // ждёт удара, сам сейчас не бьёт
             if (guard) oy += 0.05f * m.Brace;
             var Mm = bas.T(ox, oy - lean).R(rot);
@@ -1241,7 +1241,7 @@ namespace Journal.Viewer
                 float X0 = dd.X, Y0 = dd.Y;
                 var va = dd.Man > 0 && vis != null ? vis[dd.Unit] : null;
                 if (va != null && dd.Man < va.Length && va[dd.Man].T > 0) { X0 += va[dd.Man].Dx; Y0 += va[dd.Man].Dy; }
-                float kd = dd.Part == 3 ? 0 : (0.25f + 0.4f * H(seed, 58)) * Ease(Mathf.Min(1, age / 0.3f));
+                float kd = dd.Part == 3 || dd.Killed ? 0 : (0.25f + 0.4f * H(seed, 58)) * Ease(Mathf.Min(1, age / 0.3f));
                 float X = X0 + Mathf.Cos(a) * kd, Y = Y0 + Mathf.Sin(a) * kd;
                 if (age < 0.45f && dd.Part != 3) Spray(X0, Y0, a, age, seed, disc);
                 float big = dd.Part == 3 ? 1.7f : dd.Part == 0 ? 0.65f : dd.Part == 2 ? 0.85f : 1;
@@ -1297,8 +1297,21 @@ namespace Journal.Viewer
                 }
                 // падение: тело «ложится» от ног — голова туда, куда толкнул удар
                 var cm = fm.S(flip, 0.25f + 0.75f * e).T(0, -0.8f);
-                corpses.Quad(dead.Get(wounded ? $"crawl/{kit.LayoutKey}" : $"corpse/{kit.LayoutKey}/{v}"), cm, Col(kit.BodyCol, col), dp);
-                deadTop.Quad(men.Get(kit.Head), cm.T(0, -0.56f), kit.HeadTint ? Col(kit.HeadCol, col) : col, kit.HeadTint ? dpt : dp);
+                if (!wounded)
+                {
+                    // убитый — как у автора Iron Kings (Алекс 30.11.2026, Р10): тело остаётся на месте тем же видом сверху и темнеет
+                    // за 0,35 с; фигуры в рост нет. Оружие и щит — рядом плашмя
+                    cm = (rider ? fm : Aff.At(X, Y)).R((rider ? 0 : dd.Facing * Mathf.Deg2Rad) + (H(seed, 52) - 0.5f) * 0.7f * e);
+                    dp = new Vector4(0, 0.68f * p, 0, 0); dpt = new Vector4(0, dp.y, 0, 1);
+                    deadTop.Quad(men.Get(kit.Body), cm, Col(kit.BodyCol, col), BodyP(kit, dp));
+                    deadTop.Quad(men.Get(kit.Head), cm.T(0, -0.03f), kit.HeadTint ? Col(kit.HeadCol, col) : col, kit.HeadTint ? dpt : dp);
+                    cm = cm.T(0, 0.3f);   // оружие и щит ниже считаются от этой точки
+                }
+                else
+                {
+                    corpses.Quad(dead.Get($"crawl/{kit.LayoutKey}"), cm, Col(kit.BodyCol, col), dp);
+                    deadTop.Quad(men.Get(kit.Head), cm.T(0, -0.56f), kit.HeadTint ? Col(kit.HeadCol, col) : col, kit.HeadTint ? dpt : dp);
+                }
                 if (!wounded)
                 {
                     string w = kit.Base == "bow" || kit.Weapon == "crossbow" ? (kit.Side != "none" ? kit.Side : null) : kit.Weapon;
@@ -1306,7 +1319,7 @@ namespace Journal.Viewer
                     if (w != null) deadTop.Quad(men.Get("weapon/" + w), wm.S(LyingScale(w), LyingScale(w)), Lying(col, w), dp);
                     else if (kit.BowPart != null) deadTop.Quad(men.Get(kit.BowPart + "0"), wm, col, dp);
                     if (kit.ShieldFlat != null) deadTop.Quad(men.Get(kit.ShieldFlat), cm.T(-0.48f - 0.15f * H(v * 131 + 7, 8), -0.1f + 0.4f * H(v * 131 + 7, 9)).R(H(v * 131 + 7, 10) * 6.283f).S(0.85f, 0.85f), Col(kit.ShieldCol, col), dp);
-                    if (dd.Part == 0 && p >= 1) decals.Quad(disc, cm.T(0, -0.56f).S(0.2f, 0.2f), new Color32(123, 18, 18, 204), solid);
+                    if (dd.Part == 0 && p >= 1) deadTop.Quad(disc, cm.T(0, -0.33f).S(0.2f, 0.2f), new Color32(123, 18, 18, 204), solid);
                 }
             }
         }
