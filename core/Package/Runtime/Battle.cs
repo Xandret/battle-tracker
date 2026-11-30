@@ -1839,8 +1839,14 @@ namespace BattleCore
             {
                 var had = new Dictionary<(int file, int rank), int>();
                 for (int q = 0; q < P.Figs.Count; q++) had[(P.Figs[q].File, P.Figs[q].Rank)] = q;
+                int shift = 0, newCols = figs.Count == 0 ? 0 : figs.Max(f => f.File) + 1;
+                if (R.Men.TrimBothEdges && MenMode && Formation.FormOf(P.U) == Form.Line && oldNominal > newCols)
+                {
+                    int diff = oldNominal - newCols; shift = diff / 2 + (diff % 2 == 1 && m.TrimFlip ? 1 : 0);
+                    if (diff % 2 == 1) m.TrimFlip = !m.TrimFlip;
+                }
                 for (int k = 0; k < figs.Count; k++)
-                    if (had.TryGetValue((figs[k].File, figs[k].Rank), out var q)) { bodies[k] = m.Figs[q]; free.Remove(q); }
+                    if (had.TryGetValue((figs[k].File + shift, figs[k].Rank), out var q)) { bodies[k] = m.Figs[q]; free.Remove(q); }
             }
             foreach (int k in Enumerable.Range(0, figs.Count).OrderBy(i => figs[i].Y).ThenBy(i => figs[i].X))
             {

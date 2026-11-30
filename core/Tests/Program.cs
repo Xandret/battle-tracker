@@ -471,6 +471,9 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("OWNAVOID") == "1") Rules.Base.Men.OwnAvoid = true;
     if (Environment.GetEnvironmentVariable("SOFTMELEE") == "1") Rules.Base.Men.SoftOwnPushInMelee = true;
     if (Environment.GetEnvironmentVariable("ORPH") == "1") Rules.Base.Men.OrphansSpread = true;
+    if (Environment.GetEnvironmentVariable("CLINK") != null) Rules.Base.Men.CascadeLinkK = double.Parse(Environment.GetEnvironmentVariable("CLINK"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("OCASC") != null) Rules.Base.Men.OrphansCascade = Environment.GetEnvironmentVariable("OCASC") == "1";
+    if (Environment.GetEnvironmentVariable("TRIM2") != null) Rules.Base.Men.TrimBothEdges = Environment.GetEnvironmentVariable("TRIM2") == "1";
     if (Environment.GetEnvironmentVariable("WSTAY") == "1") Rules.Base.Men.WrapStayIfFull = true;
     if (Environment.GetEnvironmentVariable("ESTAND") != null) Rules.Base.Men.EnemyStandM = double.Parse(Environment.GetEnvironmentVariable("ESTAND"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("NWCOL") == "0") Rules.Base.Men.NoWrapInColumn = false;

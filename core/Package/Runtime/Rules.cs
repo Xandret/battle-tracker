@@ -407,6 +407,9 @@ namespace BattleCore
             public bool OrphansToLacking = true, BalanceAcross = true;
             // проба Г144: сироты убранных колонн — в ближайшую колонну с недобором и в схватке, и у конницы; сверх нормы колонна берёт не больше OrphansOverN
             public bool OrphansSpread = false; public int OrphansOverN = 2;
+            // Г144: излишек края уходит по строю цепочкой (каждый — на одну колонну вбок, Soldiers.Cascade); TrimBothEdges — колонны
+            // убираются с обоих краёв поочерёдно (а не все с правого, после чего весь строй съезжал на полколонны)
+            public bool OrphansCascade = true, CascadeHorse = false, TrimBothEdges = false; public double CascadeLinkK = 25;
             // Г86 (Б4): отряд вдали от врага (дальше FarEnemyM от его строя) и от других своих (дальше FarFriendM), не под стрелами
             // (UnderFireSec после последней стрелы по отряду), не бегущий — его бойцы, что у своих мест (ближе RigidSnapM), не в
             // схватке и не в охвате, идут одним телом с якорем: замораживаются там, где стоят (сдвиг от якоря), ни на кого не
