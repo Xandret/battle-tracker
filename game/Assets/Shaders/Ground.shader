@@ -2,7 +2,8 @@
 // Клетки 5 м лежат в текстуре _Cells (R — вид земли, G — высота, B — высота, сглаженная 3 × 3), цвета видов — в _Pal
 // (A — неровность края). Вид в точке — доля каждого вида среди четырёх ближних клеток плюс шум: край идёт по границе
 // клеток, но живой. Сверху: пятна, сухая трава на лугу, лужи на болоте, тёмная кромка воды и светлая отмель, обводка
-// построек, светотень холмов (свет справа сверху), горизонтали, тетрадная клетка 10 м, зерно бумаги.
+// построек, светотень холмов (свет справа сверху). «Бумага» — горизонтали, тетрадная клетка 10 м, зерно — по клавише
+// F9 (глобальная _JPaper, FieldLook.cs), по умолчанию выключена (Г145).
 Shader "Journal/Ground"
 {
     Properties
@@ -28,6 +29,7 @@ Shader "Journal/Ground"
             TEXTURE2D(_Cells);
             TEXTURE2D(_Pal);
             float4 _Info;
+            float _JPaper;   // глобальная: 1 — «бумага» (горизонтали, клетка 10 м, зерно), 0 — чистое поле; ставит FieldLook
 
             struct Attributes { float4 positionOS : POSITION; };
             struct Varyings { float4 positionCS : SV_POSITION; float2 map : TEXCOORD0; };
@@ -132,19 +134,24 @@ Shader "Journal/Ground"
                 float gx = (zr - zl) / (2 * g), gy = (zd - zu) / (2 * g);
                 f *= 1 + clamp((-gx * 0.7 + gy * 0.7) * 0.9, -0.22, 0.22) + zh * 0.02;
                 col *= f;
-                // горизонтали — граница уровней высоты
-                float zd2 = max(px, 0.15);
-                if (round(ZsAt(m + float2(zd2, 0))) != round(zs) || round(ZsAt(m + float2(0, zd2))) != round(zs)) col = col * 0.55 + float3(43, 31, 16) / 255;
-                // тетрадная клетка 10 м
-                if (_Info.w > 0.5 && 10 / px >= 8)
+                // «бумага» (Г145): горизонтали, тетрадная клетка 10 м и зерно — только по клавише (F9, FieldLook); по умолчанию
+                // чистое поле. Выключено — шесть выборок клеток на пиксель не делаются вовсе
+                if (_JPaper > 0.5)
                 {
-                    float2 d = abs(frac(m / 10 + 0.5) - 0.5) * 10;
-                    if (min(d.x, d.y) < px * 0.5) col *= 0.95;
+                    // горизонтали — граница уровней высоты
+                    float zd2 = max(px, 0.15);
+                    if (round(ZsAt(m + float2(zd2, 0))) != round(zs) || round(ZsAt(m + float2(0, zd2))) != round(zs)) col = col * 0.55 + float3(43, 31, 16) / 255;
+                    // тетрадная клетка 10 м
+                    if (_Info.w > 0.5 && 10 / px >= 8)
+                    {
+                        float2 d = abs(frac(m / 10 + 0.5) - 0.5) * 10;
+                        if (min(d.x, d.y) < px * 0.5) col *= 0.95;
+                    }
+                    // зерно бумаги: редкие тёмные и светлые точки
+                    float2 gp = floor(m / max(px, 0.04));
+                    float h = H01((int)gp.x, (int)gp.y, 77);
+                    if (h < 0.035) col *= 0.82; else if (h > 0.985) col = lerp(col, float3(1, 0.98, 0.92), 0.25);
                 }
-                // зерно бумаги: редкие тёмные и светлые точки
-                float2 gp = floor(m / max(px, 0.04));
-                float h = H01((int)gp.x, (int)gp.y, 77);
-                if (h < 0.035) col *= 0.82; else if (h > 0.985) col = lerp(col, float3(1, 0.98, 0.92), 0.25);
                 // цвета и вся арифметика — в sRGB, как в полигоне; проект в линейном пространстве — переводим на выходе
                 #if !defined(UNITY_COLORSPACE_GAMMA)
                 col = SRGBToLinear(saturate(col));
