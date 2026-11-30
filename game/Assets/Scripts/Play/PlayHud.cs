@@ -478,6 +478,7 @@ namespace Journal.Play
             toast.EnableInClassList("hidden", Time.time > pc.ToastUntil || string.IsNullOrEmpty(pc.Toast));
             toastText.text = pc.Toast;
             over.EnableInClassList("hidden", pc.Phase != PlayPhase.Over || !menu.ClassListContains("hidden") || lineup.Visible || mainMenu.Visible || settings.Visible || armyBattle.Visible || armies.Visible);
+            hud.EnableInClassList("is-over", !over.ClassListContains("hidden"));   // под окном итога панели боя не нужны — их края торчали из-за окна
             if (pc.Phase == PlayPhase.Over)
             {
                 overTitle.text = pc.EndedByPlayer ? "Итог битвы" : s.Outcome ?? "Битва окончена";

@@ -3165,3 +3165,12 @@
     max-height: 880px;
     flex-grow: 0;
 }
+
+/* итог битвы открыт — панели боя под ним убраны (их рамки выглядывали над окном и под ним) */
+.hud.is-over .top-bar,
+.hud.is-over .bottom-dock,
+.hud.is-over .detail,
+.hud.is-over .feed,
+.hud.is-over .tags {
+    display: none;
+}
