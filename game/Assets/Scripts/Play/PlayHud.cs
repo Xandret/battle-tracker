@@ -112,7 +112,7 @@ namespace Journal.Play
             var gmjOpen = new Label("Журнал ГМа — расчёты, весь бой (J)"); gmjOpen.AddToClassList("sum-toggle"); gmjOpen.AddToClassList("gmj-open"); logPanel.Add(gmjOpen);
             gmjOpen.RegisterCallback<ClickEvent>(_ => journal.Show());
             // сводка — в прокрутке: длинная (много событий и разбор адъютанта) не режется нижней кромкой панели, а «Подробно» остаётся видно
-            var sumScroll = new ScrollView(ScrollViewMode.Vertical); sumScroll.AddToClassList("sum-scroll"); logPanel.Add(sumScroll);
+            var sumScroll = new ScrollView(ScrollViewMode.Vertical); sumScroll.AddToClassList("sum-scroll"); sumScroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden; logPanel.Add(sumScroll);
             summaryBox = new VisualElement(); summaryBox.AddToClassList("sum-box"); sumScroll.Add(summaryBox);
             detailsToggle = new Label("Подробно ▸"); detailsToggle.AddToClassList("sum-toggle"); logPanel.Add(detailsToggle);
             detailsScroll = new ScrollView(ScrollViewMode.Vertical); detailsScroll.AddToClassList("sum-details"); detailsScroll.AddToClassList("hidden"); logPanel.Add(detailsScroll);
@@ -1102,7 +1102,7 @@ namespace Journal.Play
             var rows = new List<(int side, string text)>();
             foreach (var sd in sides) if (pc.Reviews.TryGetValue(sd, out var L)) foreach (var h in PlayController.AdviceFilter(L)) rows.Add((sd, h));
             summaryBox.Add(Line(rows.Count == 0 ? "Адъютант: замечаний нет" : "Адъютант — разбор хода:", "adj-head"));
-            var box = new ScrollView(ScrollViewMode.Vertical); box.AddToClassList("adj-scroll"); summaryBox.Add(box);
+            var box = new ScrollView(ScrollViewMode.Vertical); box.AddToClassList("adj-scroll"); box.horizontalScrollerVisibility = ScrollerVisibility.Hidden; summaryBox.Add(box);
             int shown = 0;
             foreach (var (sd, h) in rows)
             {
