@@ -210,28 +210,43 @@ namespace Journal.Viewer
             return (W, Sh);
         }
         // удары (В8, В13): доля круга удара p 0…1
-        static float ThrustOff(float p)   // колющие: замах назад, выпад, держит, возврат
+        // Кривая удара (разбор клипа автора, docs/combat-reference.md, Р1): замах → пауза → быстрый удар → оружие на цели →
+        // возврат. p — секунды круга удара, касание — на 0,45 (миг удара из движка); вне движка — доля своего ритма.
+        // Времена — наблюдение из клипа: замах 130–200 мс, пауза 150–200, удар 120–130, на цели 230–330, возврат 220–300
+        static float ThrustOff(float p)   // колющие: остриё назад, пауза, выпад, держит на цели, возврат
         {
-            if (p < 0.3f) return 0.12f * Ease(p / 0.3f);
-            if (p < 0.42f) return 0.12f - 0.62f * Ease((p - 0.3f) / 0.12f);
-            if (p < 0.5f) return -0.5f;
-            if (p < 0.8f) return -0.5f + 0.5f * Ease((p - 0.5f) / 0.3f);
-            return 0;
+            if (p < 0.13f) return 0.2f * EaseOut(p / 0.13f);
+            if (p < 0.33f) return 0.2f;
+            if (p < 0.45f) return 0.2f - 0.7f * ((p - 0.33f) / 0.12f);
+            if (p < 0.78f) return -0.5f;
+            return -0.5f + 0.5f * Ease((p - 0.78f) / 0.22f);
         }
-        static (float r, float sy) SwingAng(float p)   // рубящие сбоку: замах вправо-вверх, удар поперёк, возврат
+        static (float r, float sy) SwingAng(float p)   // рубящие сбоку: дуга вокруг кисти ~150° (Р2)
         {
-            if (p < 0.35f) { float e = Ease(p / 0.35f); return (0.3f + 1.1f * e, 0.65f - 0.25f * e); }
-            if (p < 0.47f) { float e = (p - 0.35f) / 0.12f; return (1.4f - 2.3f * e, 0.4f + 0.6f * e); }
-            if (p < 0.85f) { float e = Ease((p - 0.47f) / 0.38f); return (-0.9f + 1.2f * e, 1 - 0.35f * e); }
-            return (0.3f, 0.65f);
+            if (p < 0.18f) { float e = EaseOut(p / 0.18f); return (0.3f + 1.25f * e, 0.65f - 0.25f * e); }
+            if (p < 0.33f) return (1.55f, 0.4f);
+            if (p < 0.47f) { float e = (p - 0.33f) / 0.14f; return (1.55f - 2.65f * e, 0.4f + 0.6f * e); }
+            if (p < 0.7f) return (-1.1f, 1);
+            { float e = Ease((p - 0.7f) / 0.3f); return (-1.1f + 1.4f * e, 1 - 0.35f * e); }
         }
         static (float y, float sy) ChopPose(float p)   // сверху (В13): замах вверх — оружие к нам, видно коротким; удар вниз-вперёд
         {
-            if (p < 0.35f) { float e = Ease(p / 0.35f); return (-0.08f + 0.1f * e, 0.65f - 0.5f * e); }
-            if (p < 0.47f) { float e = (p - 0.35f) / 0.12f; return (0.02f - 0.2f * e, 0.15f + 0.95f * e); }
-            if (p < 0.85f) { float e = Ease((p - 0.47f) / 0.38f); return (-0.18f + 0.1f * e, 1.1f - 0.45f * e); }
-            return (-0.08f, 0.65f);
+            if (p < 0.2f) { float e = EaseOut(p / 0.2f); return (-0.08f + 0.1f * e, 0.65f - 0.5f * e); }
+            if (p < 0.33f) return (0.02f, 0.15f);
+            if (p < 0.46f) { float e = (p - 0.33f) / 0.13f; return (0.02f - 0.2f * e, 0.15f + 0.95f * e); }
+            if (p < 0.66f) return (-0.18f, 1.1f);
+            { float e = Ease((p - 0.66f) / 0.34f); return (-0.18f + 0.1f * e, 1.1f - 0.45f * e); }
         }
+        // корпус в ударе (Р3): на замахе плечо уходит назад (+0,5), по удару — вперёд (−1), держит, возврат
+        static float Twist(float p)
+        {
+            if (p < 0.18f) return 0.5f * EaseOut(p / 0.18f);
+            if (p < 0.33f) return 0.5f;
+            if (p < 0.46f) return 0.5f - 1.5f * ((p - 0.33f) / 0.13f);
+            if (p < 0.7f) return -1;
+            return -1 + Ease((p - 0.7f) / 0.3f);
+        }
+        static float EaseOut(float x) { x = Mathf.Clamp01(x); return 1 - (1 - x) * (1 - x); }
         // бегущий оглядывается через плечо (В13): почти половина — раз в 2–4 с на полсекунды
         static float LookBack(float t, int s)
         {
@@ -884,6 +899,7 @@ namespace Journal.Viewer
             if (walking && !m.Atk) { step = Mathf.Sin(m.Ph * 6.283f); rot += (m.Sp > 2.6f ? 0.11f : 0.07f) * step; }   // бегом плечи ходят сильнее
             else if (!m.Atk) { rot += 0.035f * Mathf.Sin(t * 0.9f + ph0 * 6.283f) + (engaged ? 0 : Glance(t, s)); ox = 0.02f * Mathf.Sin(t * 0.6f + ph0 * 9); }
             if (engaged && !m.Atk) oy = -0.03f - 0.03f * Mathf.Sin(t * 3 + ph0 * 6.283f);   // задние напирают
+            if (m.Mel && !m.Atk && !horse) { rot += 0.13f * Mathf.Sin(t * 2.3f + ph0 * 6.283f); ox += 0.03f * Mathf.Sin(t * 1.7f + ph0 * 4); }   // Р9: в схватке покачивается, ищет удар
             // в рукопашной по бойцам копьё и пику опускает тот, кто сам в схватке или бьёт; остальные держат древко вверх —
             // иначе в свалке оно торчит сквозь своих (как у образца: опущены только те ряды, что достают до врага)
             int rk = m.Rank; float lw = low; bool poleMel = unitMel && !horse && Thrust(kit.Base);
@@ -981,7 +997,7 @@ namespace Journal.Viewer
             if (m.Second && kind == "swing") kind = "chop";   // из-за спин — только колоть и сверху
             if (m.Atk && ap >= 0) { oy -= m.Ap < 0 && ap > 0.3f && ap < 0.55f ? 0.06f : 0;   // Б2: выпад к противнику уже в X/Y движка (Г78)
                  if (m.Ap >= 0) oy -= 0.16f * (ap < 0.3f || ap > 0.62f ? 0 : ap < 0.43f ? Ease((ap - 0.3f) / 0.13f) : 1 - Ease((ap - 0.43f) / 0.19f));   // поединок: шаг в удар, в такт ему
-                 rot += kind == "swing" ? 0.18f * Mathf.Sin(ap * 6.283f) : kind == "chop" ? -0.08f * Mathf.Sin(ap * 6.283f) : 0; }
+                 rot += (kind == "swing" ? 0.5f : kind == "chop" ? -0.22f : 0.3f) * Twist(ap); }   // Р3: корпус 15–30° по удару
             if (cheer && !m.Atk) oy -= 0.05f * Mathf.Max(0, Mathf.Sin(t * 9 + ph0 * 6.283f));   // ликуют — подпрыгивают
             if (m.Parry >= 0) { float c = 1 - m.Parry / 0.35f; oy += 0.12f * c * c; }   // принял удар на щит — толкнуло назад
             bool guard = m.Brace > 0 && (!m.Atk || ap < 0.22f || ap > 0.66f);   // ждёт удара, сам сейчас не бьёт
@@ -994,9 +1010,9 @@ namespace Journal.Viewer
             if (Sh != null)
             {
                 if (raise) Sh = new[] { -0.03f, -0.05f, -0.1f, 1, 0.9f };
-                else if (m.Parry >= 0) { float c = 1 - m.Parry / 0.35f; c = c * c; Sh = new[] { Sh[0] + 0.07f * c, Sh[1] - 0.14f * c, Sh[2] + 0.4f * c, Sh[3], Sh[4] }; }   // Б2: принял удар
+                else if (m.Parry >= 0) { float c = 1 - m.Parry / 0.35f; c = c * c; float push = Mathf.Sin(Mathf.Clamp01(m.Parry / 0.3f) * Mathf.PI); Sh = new[] { -0.07f + 0.07f * c, -0.3f - 0.22f * push, -0.1f + 0.4f * c, Sh[3] * 1.05f, Sh[4] }; }   // Р5: принял — толкает щитом от себя и возвращает   // Б2: принял удар
                 else if (m.Atk) { float c = Mathf.Max(0, Mathf.Sin((ap + 0.5f) * 6.283f)); Sh = new[] { Sh[0] + 0.04f + 0.05f * c, Sh[1] - 0.06f - 0.09f * c, Sh[2] + 0.15f + 0.2f * c, Sh[3], Sh[4] }; }
-                if (guard && m.Parry < 0) Sh = Mix(Sh, new[] { -0.07f, -0.3f, -0.1f, Sh[3] * 1.05f, Sh[4] }, Ease(m.Brace));   // щит — перед собой, навстречу удару
+                if (guard && m.Parry < 0) Sh = Mix(Sh, new[] { -0.07f, -0.36f, -0.1f, Sh[3] * 1.05f, Sh[4] }, Ease(Mathf.Clamp01(m.Brace * 1.25f)));   // Р5: щит на месте за ~70 мс до касания   // щит — перед собой, навстречу удару
             }
             // оружие
             string wpn = wk, wb = Kits.Base(wk); var W2 = PW;
@@ -1009,6 +1025,7 @@ namespace Journal.Viewer
             }
             else if (guard && Sh == null && W2 != null && !Thrust(wb)) W2 = Mix(W2, new[] { 0.08f, -0.3f, -1.15f, 1, 0.7f }, Ease(m.Brace));   // без щита — оружие поперёк, принять удар
             else if (cheer && W2 != null) W2 = new[] { W2[0], W2[1] - 0.05f, W2[2] * 0.3f - 0.1f, 1, Mathf.Min(W2[4], 0.3f) + 0.08f * Mathf.Sin(t * 9 + ph0 * 6.283f) };   // вскинули оружие
+            else if (W2 != null && m.Mel && !m.Atk) W2 = new[] { W2[0], W2[1] + 0.03f * Mathf.Sin(t * 2.9f + ph0 * 5), W2[2] + 0.1f * Mathf.Sin(t * 3.4f + ph0 * 6.283f), W2[3], W2[4] };   // Р9: остриё ходит
             else if (W2 != null && step != 0) W2 = new[] { W2[0], W2[1], W2[2] + 0.03f * step, W2[3], W2[4] };
             // плоский боец (В18); стрелок в рукопашной держит запасное оружие одной рукой
             float sway = walking && !m.Atk ? (m.Sp > 2.6f ? 0.11f : 0.07f) * step : 0;
@@ -1017,6 +1034,12 @@ namespace Journal.Viewer
 
         // оружие в ударе: доля круга удара ap → поза (как Rest: x, y, поворот, масштаб поперёк, вдоль); Wb — поза в покое
         static float[] StrikeW(string kind, string wb, float ap, float[] Wb)
+        {
+            var w = StrikeRaw(kind, wb, ap, Wb);
+            float k = Mathf.Min(ap / 0.1f, (1 - ap) / 0.12f);   // первые 0,1 с и последние 0,12 с — из позы покоя и в неё, без скачка
+            return k >= 1 ? w : Mix(Wb, w, Ease(Mathf.Clamp01(k)));
+        }
+        static float[] StrikeRaw(string kind, string wb, float ap, float[] Wb)
         {
             if (kind == "thrust") return Thrust(wb) ? new[] { Wb[0], (wb == "pike" ? 0 : -0.1f) + ThrustOff(ap), 0, 1, 1 } : new[] { 0.16f, -0.14f + 0.8f * ThrustOff(ap), 0.04f, 1, 1 };
             if (kind == "chop") { var (y2, sy2) = ChopPose(ap); return new[] { 0.2f, y2, 0.1f, 1, sy2 }; }
