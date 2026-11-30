@@ -606,6 +606,7 @@ namespace Journal.Play
             if (mouse.leftButton.wasReleasedThisFrame) EndDrag();
             if (needBake && Time.unscaledTime - bakeAt > (painting || dragPt >= 0 || dragAll ? 0.12f : 0f)) Bake(false);
             if (Time.unscaledTime > toastUntil) toast.text = "";
+            panel.EnableInClassList("has-toast", toast.text != "");   // свёрнутая панель растёт на время сообщения
             StatusLine(mx, my);
             Overlay(mx, my, overUi);
         }

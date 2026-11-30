@@ -19,7 +19,7 @@ namespace Journal.Play
         public SettingsPanel(VisualElement parent, Action back)
         {
             root = new VisualElement(); root.AddToClassList("menu"); root.AddToClassList("hidden"); parent.Add(root);
-            var box = new VisualElement(); box.AddToClassList("panel"); box.AddToClassList("settings-box"); root.Add(box);
+            VisualElement box = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden }; box.AddToClassList("panel"); box.AddToClassList("settings-box"); root.Add(box);   // настроек больше, чем высота экрана, — прокрутка, а не за край
             var title = new Label("Настройки"); title.AddToClassList("menu-title"); box.Add(title);
 
             Head(box, "Экран");
