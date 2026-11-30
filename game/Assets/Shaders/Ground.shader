@@ -50,7 +50,7 @@ Shader "Journal/Ground"
             static const float2 SunPerM = float2(-0.3, 0.24);   // сдвиг тени на метр высоты, оси карты — как у построек (FortView.Sun)
             static const float ForestH = 10;        // высота леса для длины тени, м
             static const float ForestShade = 0.22;  // насколько темнее земля в полной тени леса
-            static const float WearSeen = 0.03;     // износ, с которого след заметен (трава начинает желтеть)
+            static const float WearSeen = 0.10;     // износ, с которого след заметен (трава начинает желтеть); при 0,03 желтело всё поле, где хоть раз прошли
             static const float WearBare = 0.45;     // износ, с которого проступает голая земля
 
             struct Attributes { float4 positionOS : POSITION; };
@@ -212,10 +212,10 @@ Shader "Journal/Ground"
                     if (wr > 0.004)
                     {
                         wr = saturate(wr * (0.7 + 0.6 * VN(m / 1.7, 21)) + (VN(m / 0.45, 22) - 0.5) * 0.25 * wr);
-                        float3 flatC = k == 4 ? float3(206, 204, 198) / 255 : grass ? float3(150, 146, 92) / 255 : col * 0.9;   // снег сереет, трава желтеет, песок темнеет
-                        float3 dirtC = k == 4 ? float3(150, 134, 112) / 255 : float3(124, 104, 72) / 255;                       // слякоть и голая земля
-                        col = lerp(col, flatC, smoothstep(WearSeen, 0.4, wr) * 0.75);
-                        col = lerp(col, dirtC, smoothstep(WearBare, 0.9, wr) * 0.85);
+                        float3 flatC = k == 4 ? float3(206, 204, 198) / 255 : grass ? float3(126, 130, 82) / 255 : col * 0.9;   // снег сереет, трава желтеет, песок темнеет
+                        float3 dirtC = k == 4 ? float3(150, 134, 112) / 255 : float3(112, 96, 68) / 255;                        // слякоть и голая земля
+                        col = lerp(col, flatC, smoothstep(WearSeen, 0.5, wr) * 0.55);
+                        col = lerp(col, dirtC, smoothstep(WearBare, 0.9, wr) * 0.78);
                     }
                 }
                 // соседи на толщину кромки: вода — тёмная кромка, суша рядом — сырая полоса; постройки — обводка
