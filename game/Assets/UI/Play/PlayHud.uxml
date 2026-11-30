@@ -38,7 +38,10 @@
         <ui:VisualElement name="feed" class="feed" picking-mode="Ignore" />
 
         <ui:VisualElement name="logPanel" class="log-panel panel">
-            <ui:Label name="logTitle" text="Журнал" class="log-title" />
+            <ui:VisualElement name="logHead" class="log-head">
+                <ui:Label name="logTitle" text="Журнал" class="log-title" />
+                <ui:Label name="logFold" text="▾" class="log-fold" />
+            </ui:VisualElement>
         </ui:VisualElement>
 
         <ui:VisualElement name="detail" class="detail panel hidden">

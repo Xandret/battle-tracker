@@ -45,6 +45,9 @@ namespace Journal.Play
         readonly VisualElement root, opts, genParams, filePopup, toolbar, optCard, objCard, objBody, menu, ctx, genBox; readonly ScrollView panel;
         readonly Label status, toast, optTitle; readonly TextField nameField; readonly IntegerField wField, hField, seedField;
         readonly Dictionary<Tool, Button> toolBtn = new Dictionary<Tool, Button>();
+        // панели не закрывают карту больше нужного: левая панель сворачивается в заголовок (кнопка ◂ или Tab), карточка
+        // инструмента — в строку названия (щелчок по названию). Что свёрнуто — помним до выхода из игры
+        static bool panelFolded, optFolded; readonly Button foldBtn; readonly Label optMark; readonly VisualElement body;
         public bool Visible => !root.ClassListContains("hidden");
         public event Action Closed;
         public event Action<string> Test;   // файл карты — к бою своими армиями
@@ -70,7 +73,9 @@ namespace Journal.Play
             // ── слева: карта и генератор ──
             panel = new ScrollView(ScrollViewMode.Vertical); panel.AddToClassList("panel"); panel.AddToClassList("me-panel"); root.Add(panel);
             panel.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-            var title = new Label("Редактор карт"); title.AddToClassList("me-title"); panel.Add(title);
+            var head = Row(panel); head.AddToClassList("me-head");
+            var title = new Label("Редактор карт"); title.AddToClassList("me-title"); head.Add(title);
+            foldBtn = Btn(head, "◂", TogglePanel); foldBtn.AddToClassList("me-fold-btn");
             nameField = new TextField("Название"); nameField.AddToClassList("me-field");
             nameField.RegisterValueChangedCallback(e => { if (doc != null && doc.Name != e.newValue) { doc.Name = e.newValue; dirty = true; } });
             panel.Add(nameField);
@@ -101,11 +106,18 @@ namespace Journal.Play
             var exit = Btn(panel, "Выйти из редактора", () => Close(false)); exit.AddToClassList("me-exit"); exit.tooltip = "В главное меню (Esc — меню редактора)";
             toast = new Label(); toast.AddToClassList("me-toast"); panel.Add(toast);
             status = new Label(); status.AddToClassList("me-status"); panel.Add(status);
+            // всё, кроме заголовка и строки сообщений («Сохранено…»), — в тело панели: его и прячет «свернуть»
+            body = new VisualElement(); body.AddToClassList("me-body");
+            foreach (var ch in panel.contentContainer.Children().ToList()) if (ch != head && ch != toast) body.Add(ch);
+            panel.Add(body);
 
             // ── внизу: карточка инструмента над полосой инструментов ──
             var bottom = new VisualElement(); bottom.AddToClassList("me-bottom"); bottom.pickingMode = PickingMode.Ignore; root.Add(bottom);
             optCard = new VisualElement(); optCard.AddToClassList("panel"); optCard.AddToClassList("me-optcard"); bottom.Add(optCard);
-            optTitle = new Label(); optTitle.AddToClassList("me-opt-title"); optCard.Add(optTitle);
+            var optHead = Row(optCard); optHead.AddToClassList("me-opt-head"); optHead.tooltip = "Щелчок — свернуть или развернуть настройки инструмента";
+            optMark = new Label("▾"); optMark.AddToClassList("me-opt-mark"); optHead.Add(optMark);
+            optTitle = new Label(); optTitle.AddToClassList("me-opt-title"); optHead.Add(optTitle);
+            optHead.RegisterCallback<ClickEvent>(_ => { optFolded = !optFolded; ApplyFold(); });
             opts = new VisualElement(); opts.AddToClassList("me-opts"); optCard.Add(opts);
             toolbar = new VisualElement(); toolbar.AddToClassList("panel"); toolbar.AddToClassList("me-toolbar"); bottom.Add(toolbar);
             int hot = 1;
@@ -174,6 +186,15 @@ namespace Journal.Play
             return picked != null && picked != root && root.Contains(picked);
         }
         bool MenuOpen => !menu.ClassListContains("hidden");
+        void TogglePanel() { panelFolded = !panelFolded; ApplyFold(); }
+        void ApplyFold()
+        {
+            panel.EnableInClassList("is-collapsed", panelFolded); root.EnableInClassList("is-wide", panelFolded);
+            foldBtn.text = panelFolded ? "▸" : "◂";
+            foldBtn.tooltip = panelFolded ? "Развернуть панель: карта, файлы, генератор (Tab)" : "Свернуть панель — больше места карте (Tab)";
+            optCard.EnableInClassList("is-collapsed", optFolded); optMark.text = optFolded ? "▸" : "▾";
+            if (Visible) root.schedule.Execute(FitInsets).ExecuteLater(60);   // кадр «вся карта» — по новому размеру панелей
+        }
 
         // ── открыть, закрыть ──
         void Unfocus() { (uiRoot.panel?.focusController?.focusedElement as VisualElement)?.Blur(); }
@@ -185,6 +206,7 @@ namespace Journal.Play
             undo.Clear(); redo.Clear(); drawing.Clear(); sel = null;
             nameField.SetValueWithoutNotify(doc.Name);
             root.RemoveFromClassList("hidden"); overlayGo.SetActive(true); menu.AddToClassList("hidden"); ctx.AddToClassList("hidden");
+            ApplyFold();
             savedInsets = viewer.Insets; FitInsets();
             RefreshOpts(); Bake(true);
             root.schedule.Execute(() => { FitInsets(); viewer.ShowMap(baked, doc.Name, true); }).ExecuteLater(60);   // раскладка панелей готова — кадр по ней
@@ -195,7 +217,7 @@ namespace Journal.Play
         void FitInsets()
         {
             var vt = uiRoot.panel?.visualTree; float w = vt != null && vt.layout.width > 0 ? vt.layout.width : 1600, k = Screen.width / w;
-            float right = float.IsNaN(panel.worldBound.xMax) || panel.worldBound.xMax <= 0 ? 340 : panel.worldBound.xMax;
+            float right = panelFolded ? 0 : float.IsNaN(panel.worldBound.xMax) || panel.worldBound.xMax <= 0 ? 340 : panel.worldBound.xMax;   // свёрнутая панель карту не теснит
             float bottom = vt != null && !float.IsNaN(toolbar.worldBound.yMin) && toolbar.worldBound.yMin > 0 ? vt.layout.height - toolbar.worldBound.yMin : 96;
             viewer.Insets = new Vector4(right * k + 12, 0, 0, bottom * k + 8);
         }
@@ -606,6 +628,7 @@ namespace Journal.Play
             if (ctrl && kb.zKey.wasPressedThisFrame) Undo();
             if (ctrl && kb.yKey.wasPressedThisFrame) Redo();
             if (ctrl && kb.sKey.wasPressedThisFrame) Save(false);
+            if (kb.tabKey.wasPressedThisFrame) TogglePanel();
             if (!ctrl)
             {
                 var digits = new[] { kb.digit1Key, kb.digit2Key, kb.digit3Key, kb.digit4Key, kb.digit5Key, kb.digit6Key, kb.digit7Key, kb.digit8Key, kb.digit9Key };

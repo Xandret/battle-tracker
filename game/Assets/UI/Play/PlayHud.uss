@@ -2473,3 +2473,93 @@
 .cards-row.is-compact > .card {
     padding: 4px 2px 2px 2px;
 }
+
+/* ═══════════ Панели не закрывают поле больше нужного ═══════════ */
+/* бой: карточки отрядов сворачиваются вкладкой «Отряды ▾»; у сводки хода — метка «свернуть» в заголовке */
+.cards-row.is-folded {
+    display: none;
+}
+
+.fold-tab {
+    margin-left: 10px;
+    color: var(--ink-dim);
+}
+
+.log-head {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    margin-bottom: 4px;
+}
+
+.log-head > .log-title {
+    flex-grow: 1;
+    flex-shrink: 1;
+    margin-bottom: 0;
+}
+
+.log-fold {
+    flex-shrink: 0;
+    margin-left: 8px;
+    font-size: 12px;
+    color: var(--gold);
+}
+
+.log-head:hover > .log-fold {
+    color: var(--gold-bright);
+}
+
+/* редактор карт: левая панель сворачивается в заголовок (кнопка ◂ или Tab), полоса инструментов встаёт по центру экрана;
+   карточка инструмента сворачивается в строку названия */
+.me-head {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+}
+
+.me-head > .me-title {
+    flex-grow: 1;
+    margin-bottom: 0;
+}
+
+.me-fold-btn {
+    flex-shrink: 0;
+    width: 28px;
+    margin-right: 0;
+}
+
+.me-body {
+    flex-grow: 1;
+}
+
+.me-panel.is-collapsed {
+    bottom: auto;
+    width: 230px;
+    height: 86px;   /* заголовок и две строки сообщений («Сохранено…») */
+}
+
+.me-panel.is-collapsed .me-body {
+    display: none;
+}
+
+.me-root.is-wide > .me-bottom {
+    left: 10px;
+}
+
+.me-opt-head {
+    flex-wrap: nowrap;
+}
+
+.me-opt-mark {
+    flex-shrink: 0;
+    margin-right: 6px;
+    font-size: 12px;
+    color: var(--gold);
+}
+
+.me-optcard.is-collapsed .me-opt-title {
+    margin-bottom: 0;
+}
+
+.me-optcard.is-collapsed > .me-opts {
+    display: none;
+}

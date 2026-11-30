@@ -104,7 +104,10 @@ namespace Journal.Play
             againButton.parent.Insert(againButton.parent.IndexOf(againButton), overLog);
             ShowMain();   // в начале — главное меню (под ним — поле-заставка)
             if (SmokeTest.On) StartCoroutine(SmokeTest.Run(pc, lineup, mainMenu));   // Journal.exe -smoke: проверка сборки без рук
-            logTitle.RegisterCallback<ClickEvent>(_ => logPanel.ToggleInClassList("is-collapsed"));
+            // сводка хода сворачивается в строку заголовка — щелчок по ней; метка ▾ / ▸ показывает, что так можно
+            var logFold = root.Q<Label>("logFold"); var logHead = root.Q("logHead");
+            logHead.tooltip = "Щелчок — свернуть или развернуть сводку хода";
+            logHead.RegisterCallback<ClickEvent>(_ => { logPanel.ToggleInClassList("is-collapsed"); logFold.text = logPanel.ClassListContains("is-collapsed") ? "▸" : "▾"; });
             feed = root.Q("feed");
             var gmjOpen = new Label("📜 Журнал ГМа — расчёты, весь бой (J)"); gmjOpen.AddToClassList("sum-toggle"); gmjOpen.AddToClassList("gmj-open"); logPanel.Add(gmjOpen);
             gmjOpen.RegisterCallback<ClickEvent>(_ => journal.Show());
@@ -562,10 +565,10 @@ namespace Journal.Play
             return false;
         }
 
-        Label viewTab, allTab;
+        Label viewTab, allTab, cardsTab; bool cardsFolded;   // карточки отрядов свёрнуты (вкладка «Отряды ▾») — полю больше места; помним между битвами
         void SideTabs(BattleSession s)
         {
-            if (sideTabs.childCount != s.Sides.Count() + 2)   // + «Все» и «Вид»
+            if (sideTabs.childCount != s.Sides.Count() + 3)   // + «Все», «Вид» и «Отряды» (свернуть карточки)
             {
                 sideTabs.Clear();
                 foreach (var side in s.Sides)
@@ -581,10 +584,16 @@ namespace Journal.Play
                 viewTab = new Label(); viewTab.AddToClassList("side-tab"); viewTab.AddToClassList("view-tab");
                 viewTab.tooltip = "Чьими глазами смотреть (М): ГМ видит всё, сторона — только тех чужих, кого видит";
                 viewTab.RegisterCallback<ClickEvent>(_ => pc.CycleView()); viewTab.userData = -1; sideTabs.Add(viewTab);
+                // свернуть карточки: панель приказов и вкладки остаются, ряд карточек уходит — камера сама берёт освободившееся место
+                cardsTab = new Label(); cardsTab.AddToClassList("side-tab"); cardsTab.AddToClassList("fold-tab");
+                cardsTab.tooltip = "Свернуть или развернуть карточки отрядов — без них полю больше места (отряды выбираются и на карте)";
+                cardsTab.RegisterCallback<ClickEvent>(_ => cardsFolded = !cardsFolded); cardsTab.userData = -2; sideTabs.Add(cardsTab);
             }
             foreach (var t in sideTabs.Children()) t.EnableInClassList("is-on", (int)t.userData == pc.ActiveSide && !(pc.CardsAll && pc.ViewSide == 0) || (int)t.userData == 0 && pc.CardsAll && pc.ViewSide == 0);
             if (allTab != null) allTab.EnableInClassList("hidden", pc.ViewSide != 0);
             if (viewTab != null) viewTab.text = pc.ViewSide == 0 ? "Вид: ГМ" : $"Вид: {s.Name(pc.ViewSide)}";
+            if (cardsTab != null) cardsTab.text = cardsFolded ? "Отряды ▴" : "Отряды ▾";
+            cardsRow.EnableInClassList("is-folded", cardsFolded);
         }
 
         // ── карточки отрядов активной стороны ──
