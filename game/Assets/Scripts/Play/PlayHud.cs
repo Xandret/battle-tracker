@@ -111,7 +111,9 @@ namespace Journal.Play
             feed = root.Q("feed");
             var gmjOpen = new Label("Журнал ГМа — расчёты, весь бой (J)"); gmjOpen.AddToClassList("sum-toggle"); gmjOpen.AddToClassList("gmj-open"); logPanel.Add(gmjOpen);
             gmjOpen.RegisterCallback<ClickEvent>(_ => journal.Show());
-            summaryBox = new VisualElement(); summaryBox.AddToClassList("sum-box"); logPanel.Add(summaryBox);
+            // сводка — в прокрутке: длинная (много событий и разбор адъютанта) не режется нижней кромкой панели, а «Подробно» остаётся видно
+            var sumScroll = new ScrollView(ScrollViewMode.Vertical); sumScroll.AddToClassList("sum-scroll"); logPanel.Add(sumScroll);
+            summaryBox = new VisualElement(); summaryBox.AddToClassList("sum-box"); sumScroll.Add(summaryBox);
             detailsToggle = new Label("Подробно ▸"); detailsToggle.AddToClassList("sum-toggle"); logPanel.Add(detailsToggle);
             detailsScroll = new ScrollView(ScrollViewMode.Vertical); detailsScroll.AddToClassList("sum-details"); detailsScroll.AddToClassList("hidden"); logPanel.Add(detailsScroll);
             detailsToggle.RegisterCallback<ClickEvent>(_ =>
