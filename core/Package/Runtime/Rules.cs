@@ -376,6 +376,7 @@ namespace BattleCore
             // зазор в паре между ударами (между телами; тело 0,9 м — центры в двух ширинах), шаг в удар и отход (Д5)
             public int SpearLowRanks = 2;   // копьё опущено у стольких передних шеренг (пика — у PikeRanks)
             public double DrawSwordSec = 1.0, LanceBackSec = 5;   // всадник достаёт меч; копьё снова — столько вне боя
+            public bool GallopNoStand = false;   // проба: конь на скаку у врага не встаёт — на учебном поле пар «кони вплотную» 178 → 309 тыс., выключено; натиску (Г90) не нужно
             public double PairReachM = 1.4;   // достаёт с шагом в удар: зазор PairGapM + шаг StepInM (вместо ReachM)
             public double PairGapM = 0.9, StepInM = 0.4, StepInSec = 0.25, StepBackSec = 0.75;   // прежние выпады по синусоиде (Г78, LungeAmpM) в парах выключены
             public double WindupSec = 0.6, HoldMinSec = 0.17, HoldMaxSec = 0.73, RecoverSec = 0.45;

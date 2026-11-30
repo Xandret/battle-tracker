@@ -637,7 +637,7 @@ namespace BattleCore
                     double vx = tDvx[i], vy = tDvy[i], lunge = 0;
                     var mn = tMan[i];
                     // конь на скаку у врага не встаёт: вламывается телом (Г90), как и раньше
-                    if ((tFlag[i] & 64) != 0 && mn.Vx * mn.Vx + mn.Vy * mn.Vy >= MR.ChargeMinMps * MR.ChargeMinMps) continue;
+                    if (MR.GallopNoStand && (tFlag[i] & 64) != 0 && mn.Vx * mn.Vx + mn.Vy * mn.Vy >= MR.ChargeMinMps * MR.ChargeMinMps) continue;
                     if (MR.Pairs && MR.StepInM > 0 && !double.IsNaN(mn.StT0) && mn.StTarget != null && mn.StTarget.Alive)
                     {
                         double now = tM[i].Now, lx = mn.StTarget.X - tX[i], ly = mn.StTarget.Y - tY[i], ll = Math.Sqrt(lx * lx + ly * ly);
