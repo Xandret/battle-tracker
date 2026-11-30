@@ -79,9 +79,10 @@ def panel_frame():
             fill = tuple(clamp(c + grain, 0, 255) for c in fill)
             ia = inner.getpixel((x, y)) / 255
             if ia > 0:
-                # заливка чуть прозрачна — поле едва просвечивает, как у прежних панелей
+                # заливка непрозрачна: в линейном цвете Unity даже 5 % прозрачности тёмной панели видны как четверть —
+                # сквозь окна итога и журнала читался интерфейс под ними (кадры сборки 0.3.29)
                 base = over((ink[0], ink[1], ink[2], px_[3]), fill, ia)
-                px_ = (base[0], base[1], base[2], px_[3] * (1 - ia) + 0.95 * ia if px_[3] > 0 else 0)
+                px_ = (base[0], base[1], base[2], px_[3] * (1 - ia) + 1.0 * ia if px_[3] > 0 else 0)
             ga = gold.getpixel((x, y)) / 255
             if ga > 0:
                 k = clamp((fx + fy) / (2 * w))            # свет слева сверху
@@ -146,7 +147,7 @@ def panel_thin():
             oa, ia, ga = outer.getpixel((x, y)) / 255, inner.getpixel((x, y)) / 255, gold.getpixel((x, y)) / 255
             grain = rnd.uniform(-2, 2)
             c = lerp(ink, tuple(v + grain for v in fill0), ia)
-            a = oa * (1 - ia) + 0.96 * ia if oa > 0 else 0
+            a = oa if oa > 0 else 0
             if ga > 0:
                 gc = lerp(g_hi, g_lo, clamp((fx + fy) / (2 * w)))
                 c = lerp(c, gc, ga * rnd.uniform(0.75, 1.0))

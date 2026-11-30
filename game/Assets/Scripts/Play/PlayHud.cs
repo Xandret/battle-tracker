@@ -236,6 +236,7 @@ namespace Journal.Play
             {
                 menu.AddToClassList("hidden"); lineup.Hide(); armyBattle.Hide(); settings.Hide(); mainMenu.Hide(); journal.Hide();
                 if (mapEditor.Visible && name != "map" && name != "map-folded") mapEditor.Hide();
+                if (armies.Visible && name != "armies") armies.Hide();
             }
             switch (name)
             {
