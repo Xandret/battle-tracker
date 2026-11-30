@@ -100,7 +100,7 @@ namespace Journal.Play
             ApplySettings();
             overTable = new ScrollView(ScrollViewMode.Vertical); overTable.AddToClassList("over-table");
             againButton.parent.Insert(againButton.parent.IndexOf(againButton), overTable);
-            var overLog = new Button(() => journal.Show()) { text = "📜 Журнал боя" }; overLog.AddToClassList("menu-close"); overLog.style.marginBottom = 6;
+            var overLog = new Button(() => journal.Show()) { text = "Журнал боя" }; overLog.AddToClassList("menu-close"); overLog.style.marginBottom = 6;
             againButton.parent.Insert(againButton.parent.IndexOf(againButton), overLog);
             ShowMain();   // в начале — главное меню (под ним — поле-заставка)
             if (SmokeTest.On) StartCoroutine(SmokeTest.Run(pc, lineup, mainMenu));   // Journal.exe -smoke: проверка сборки без рук
@@ -109,7 +109,7 @@ namespace Journal.Play
             logHead.tooltip = "Щелчок — свернуть или развернуть сводку хода";
             logHead.RegisterCallback<ClickEvent>(_ => { logPanel.ToggleInClassList("is-collapsed"); logFold.text = logPanel.ClassListContains("is-collapsed") ? "▸" : "▾"; });
             feed = root.Q("feed");
-            var gmjOpen = new Label("📜 Журнал ГМа — расчёты, весь бой (J)"); gmjOpen.AddToClassList("sum-toggle"); gmjOpen.AddToClassList("gmj-open"); logPanel.Add(gmjOpen);
+            var gmjOpen = new Label("Журнал ГМа — расчёты, весь бой (J)"); gmjOpen.AddToClassList("sum-toggle"); gmjOpen.AddToClassList("gmj-open"); logPanel.Add(gmjOpen);
             gmjOpen.RegisterCallback<ClickEvent>(_ => journal.Show());
             summaryBox = new VisualElement(); summaryBox.AddToClassList("sum-box"); logPanel.Add(summaryBox);
             detailsToggle = new Label("Подробно ▸"); detailsToggle.AddToClassList("sum-toggle"); logPanel.Add(detailsToggle);
@@ -154,7 +154,7 @@ namespace Journal.Play
             if (pc.Game != null && pc.Phase == PlayPhase.Orders && pc.Summaries.Count > 0)
             {
                 var end = new VisualElement(); end.AddToClassList("menu-item"); end.AddToClassList("menu-end");
-                var en = new Label("⏹ Закончить битву — итог"); en.AddToClassList("menu-item-name"); end.Add(en);
+                var en = new Label("Закончить битву — итог"); en.AddToClassList("menu-item-name"); end.Add(en);
                 var ed = new Label($"«{pc.Game.Name}», сыграно ходов: {pc.Summaries.Count}. Кто сколько потерял — по сторонам и отрядам."); ed.AddToClassList("menu-item-note"); end.Add(ed);
                 end.RegisterCallback<ClickEvent>(_ => { menu.AddToClassList("hidden"); pc.EndBattle(); });
                 menuList.Insert(0, end);
@@ -162,7 +162,7 @@ namespace Journal.Play
             if (pc.CanSurrender && pc.Chosen)
             {
                 var sur = new VisualElement(); sur.AddToClassList("menu-item"); sur.AddToClassList("menu-end");
-                var sn = new Label("🏳 Капитуляция"); sn.AddToClassList("menu-item-name"); sur.Add(sn);
+                var sn = new Label("Капитуляция"); sn.AddToClassList("menu-item-name"); sur.Add(sn);
                 var sd = new Label("Одна из сторон сдаётся — битва кончается, победа другой стороне."); sd.AddToClassList("menu-item-note"); sur.Add(sd);
                 sur.RegisterCallback<ClickEvent>(_ => { menu.AddToClassList("hidden"); surrender.Show(); });
                 menuList.Insert(menuList.childCount > 0 && menuList[0].ClassListContains("menu-end") ? 1 : 0, sur);
@@ -175,7 +175,7 @@ namespace Journal.Play
             menuList.Insert(menuList.childCount > 0 && menuList[0].ClassListContains("menu-end") ? 1 : 0, ab);
             // сохранения трекера: открыть файл где угодно или из недавних — дальше выбор состава
             var open = new VisualElement(); open.AddToClassList("menu-item"); open.AddToClassList("menu-open");
-            var on = new Label("📂 Открыть сохранение трекера…"); on.AddToClassList("menu-item-name"); open.Add(on);
+            var on = new Label("Открыть сохранение трекера…"); on.AddToClassList("menu-item-name"); open.Add(on);
             var od = new Label("armiya_hodN.txt из любой папки: расстановка как в нём, состав выбираешь сам (для первой битвы — малый)."); od.AddToClassList("menu-item-note"); open.Add(od);
             open.RegisterCallback<ClickEvent>(_ =>
             {
@@ -225,6 +225,33 @@ namespace Journal.Play
         {
             if (lineup.Show(f)) { FileDialog.Remember(f); menu.AddToClassList("hidden"); }
             else menuStatus.text = $"Не читается как сохранение трекера: {System.IO.Path.GetFileName(f)}";
+        }
+
+        // Открыть экран по имени — чтобы снимать кадры интерфейса из кода (чат «Графика»), без мыши:
+        // main, battles, settings, armies, map, map-folded, journal, over (закончить битву и показать итог),
+        // cards-folded / cards (свернуть и вернуть карточки отрядов), log-folded / log (сводка хода), battle (закрыть окна)
+        public void ShowScreen(string name)
+        {
+            if (name != "cards-folded" && name != "cards" && name != "log-folded" && name != "log")
+            {
+                menu.AddToClassList("hidden"); lineup.Hide(); armyBattle.Hide(); settings.Hide(); mainMenu.Hide(); journal.Hide();
+                if (mapEditor.Visible && name != "map" && name != "map-folded") mapEditor.Hide();
+            }
+            switch (name)
+            {
+                case "main": ShowMain(); break;
+                case "battles": ShowMenu(); break;
+                case "settings": settings.Show(); break;
+                case "armies": armies.Show(); break;
+                case "map": if (!mapEditor.Visible) mapEditor.Show(); mapEditor.Fold(false, false); break;
+                case "map-folded": if (!mapEditor.Visible) mapEditor.Show(); mapEditor.Fold(true, true); break;
+                case "journal": journal.Show(); break;
+                case "over": pc.EndBattle(); break;
+                case "cards-folded": cardsFolded = true; break;
+                case "cards": cardsFolded = false; break;
+                case "log-folded": logPanel.AddToClassList("is-collapsed"); break;
+                case "log": logPanel.RemoveFromClassList("is-collapsed"); break;
+            }
         }
 
         // итог битвы: по сторонам и отрядам — было, убито, ранено, бежало, в строю (разница с началом битвы)

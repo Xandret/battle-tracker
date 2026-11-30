@@ -37,8 +37,8 @@ namespace Journal.Play
             B("Редактор карт", () => { Hide(); onMaps(); });
             B("Настройки", () => { Hide(); onSettings(); });
             // в бою — не «Выход» из игры, а «Выйти в главное меню» (Алекс 13.10); битва не сохранится — по второму нажатию
-            reviewButton = B("💾 Бой для разбора…", () => { Hide(); onReview(); }, "is-quiet");   // Алекс 14.10: файл боя для чата движка
-            surrenderButton = B("🏳 Капитулировать…", () => { Hide(); onSurrender(); }, "is-quiet");   // Алекс 13.10: сторона сдаётся при разгроме
+            reviewButton = B("Бой для разбора…", () => { Hide(); onReview(); }, "is-quiet");   // Алекс 14.10: файл боя для чата движка
+            surrenderButton = B("Капитулировать…", () => { Hide(); onSurrender(); }, "is-quiet");   // Алекс 13.10: сторона сдаётся при разгроме
             toMainButton = B("Выйти в главное меню", () =>
             {
                 if (!toMainAsked) { toMainAsked = true; toMainButton.text = "Битва не сохранится — нажми ещё раз"; return; }

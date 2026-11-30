@@ -98,7 +98,7 @@ namespace Journal.Play
             genParams = new VisualElement(); genParams.AddToClassList("me-gen"); genBox.Add(genParams);
             var seedRow = Row(genBox);
             seedField = new IntegerField("Зерно") { value = (int)genSeed }; seedField.AddToClassList("me-num"); seedField.RegisterValueChangedCallback(e => genSeed = (uint)Math.Max(1, e.newValue)); seedRow.Add(seedField);
-            Btn(seedRow, "🎲", () => { genSeed = (uint)UnityEngine.Random.Range(1, 999999); seedField.SetValueWithoutNotify((int)genSeed); }).tooltip = "Случайное зерно";
+            Btn(seedRow, "Случ.", () => { genSeed = (uint)UnityEngine.Random.Range(1, 999999); seedField.SetValueWithoutNotify((int)genSeed); }).tooltip = "Случайное зерно";
             var make = Btn(genBox, "Создать карту", Generate); make.AddToClassList("me-make");
 
             var sp = new VisualElement(); sp.style.flexGrow = 1; panel.Add(sp);
@@ -187,6 +187,7 @@ namespace Journal.Play
         }
         bool MenuOpen => !menu.ClassListContains("hidden");
         void TogglePanel() { panelFolded = !panelFolded; ApplyFold(); }
+        public void Fold(bool panelOn, bool optOn) { panelFolded = panelOn; optFolded = optOn; ApplyFold(); }   // для кадров интерфейса и на будущее
         void ApplyFold()
         {
             panel.EnableInClassList("is-collapsed", panelFolded); root.EnableInClassList("is-wide", panelFolded);
