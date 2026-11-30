@@ -2253,3 +2253,223 @@
 .rv-note { min-height: 110px; white-space: normal; margin: 4px 0 8px 0; }
 .rv-note .unity-base-text-field__input { min-height: 110px; -unity-text-align: upper-left; white-space: normal; }
 .rv-box .unity-radio-button-group { flex-direction: column; } .rv-box .unity-radio-button-group > Label { margin-bottom: 4px; }
+
+/* ═══════════ Стиль «тёмный пергамент» (Г145: образец вида — Iron Kings; рисунок свой) ═══════════
+   Предложение на трёх панелях: верх (ход и силы сторон), приказы, карточки отрядов. Остальные панели пока прежние.
+   Рамка панели и плитка кнопки — картинки Art/ (рисует Art/Source~/make_ui_art.py), растянуты 9-срезом.
+   Картинки в двойном разрешении, поэтому -unity-slice-scale: 0.5px. Цвет плитки по состояниям — оттенком. */
+.panel.frame {
+    background-color: rgba(0, 0, 0, 0);
+    background-image: url("Art/panel_frame.png");
+    -unity-slice-left: 28;
+    -unity-slice-top: 28;
+    -unity-slice-right: 28;
+    -unity-slice-bottom: 28;
+    -unity-slice-scale: 0.5px;
+    border-width: 0;
+    border-radius: 0;
+}
+
+.top-box.frame {
+    padding: 10px 12px 10px 20px;
+}
+
+.top-box.frame .turn-block {
+    padding-right: 16px;
+    border-right-width: 1px;
+    border-color: var(--gold-deep);
+}
+
+.top-box.frame .phase-text {
+    font-size: 15px;
+    letter-spacing: 1px;
+    color: var(--gold-bright);
+}
+
+.power.frame {
+    padding: 7px 14px;
+}
+
+.orders-bar.frame {
+    padding: 7px 8px;
+}
+
+.formation-pop.frame {
+    padding: 8px 10px;
+}
+
+.cards-row.frame {
+    padding: 12px 12px 10px 12px;
+}
+
+.cards-row.frame.is-compact {
+    padding: 9px;
+}
+
+/* плитка кнопки: обычная — тёмная кожа; наведена — светлее; нажата — вдавлена; включена — золото; недоступна — тусклая */
+.order-btn,
+.order-btn:hover,
+.order-btn.is-on {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+}
+
+.order-btn {
+    padding: 5px 6px 3px 6px;
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #5c4b34;
+}
+
+.order-btn:hover {
+    -unity-background-image-tint-color: #7d6645;
+}
+
+.order-btn:hover .order-label,
+.order-btn:hover .order-icon {
+    color: var(--ink);
+}
+
+.order-btn.is-down {
+    padding-top: 6px;
+    padding-bottom: 2px;
+    background-image: url("Art/btn_tile_down.png");
+    -unity-background-image-tint-color: #4d3f2b;
+}
+
+.order-btn.is-on {
+    -unity-background-image-tint-color: #a8843c;
+}
+
+.order-btn.is-on .order-label,
+.order-btn.is-on .order-icon {
+    color: #fff3d0;
+}
+
+.order-btn.is-off {
+    opacity: 1;
+    -unity-background-image-tint-color: #3b3329;
+}
+
+.order-btn.is-off > .order-top,
+.order-btn.is-off > .order-label {
+    opacity: 0.38;
+}
+
+/* «Ход!» и скорость показа */
+.go-button,
+.go-button:hover,
+.go-button:active,
+.go-button:focus {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+}
+
+.go-button {
+    width: 124px;
+    height: 48px;
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #e2b65e;
+}
+
+.go-button:hover {
+    -unity-background-image-tint-color: #f6d88c;
+}
+
+.go-button:active {
+    background-image: url("Art/btn_tile_down.png");
+    -unity-background-image-tint-color: #c99a45;
+}
+
+.speed-btn,
+.speed-btn:hover,
+.speed-btn:active,
+.speed-btn:focus,
+.speed-btn.is-on {
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+    border-radius: 0;
+}
+
+.speed-btn {
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #5c4b34;
+}
+
+.speed-btn:hover {
+    -unity-background-image-tint-color: #7d6645;
+}
+
+.speed-btn:active {
+    background-image: url("Art/btn_tile_down.png");
+    -unity-background-image-tint-color: #4d3f2b;
+}
+
+.speed-btn.is-on {
+    -unity-background-image-tint-color: #e2b65e;
+}
+
+/* карточка отряда — та же плитка; выбранная — золотая рамка, бегущий — красный оттенок */
+.card,
+.card:hover,
+.card.is-selected,
+.card.is-flagged {
+    background-color: rgba(0, 0, 0, 0);
+}
+
+.card {
+    padding: 6px 3px 3px 3px;
+    background-image: url("Art/btn_tile.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 16;
+    -unity-slice-scale: 0.5px;
+    -unity-background-image-tint-color: #4a3d2b;
+    border-color: rgba(0, 0, 0, 0);
+    border-radius: 5px;
+}
+
+.card:hover {
+    -unity-background-image-tint-color: #5f4f37;
+}
+
+.card.is-selected {
+    -unity-background-image-tint-color: #77603a;
+}
+
+.card.is-flagged {
+    -unity-background-image-tint-color: #6e382a;
+    border-color: rgba(0, 0, 0, 0);
+}
+
+.card.is-flagged.is-selected {
+    border-color: var(--gold-bright);
+}
+
+.card-stripe {
+    left: 1px;
+    right: 1px;
+    height: 3px;
+    border-radius: 2px;
+}
+
+.cards-row.is-compact > .card {
+    padding: 4px 2px 2px 2px;
+}
