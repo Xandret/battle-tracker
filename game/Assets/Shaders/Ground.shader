@@ -38,7 +38,9 @@ Shader "Journal/Ground"
             static const float NearPx = 0.12;       // м в пикселе: ближе этого (≈ 8 px на метр) проступают мелочи земли, к 0,06 — в полную силу
             static const float SpeckCellM = 0.4;    // шаг решётки цветов и камешков, м
             static const float SpeckShare = 0.03;   // доля узлов решётки с точкой: примерно одна на 5 м²
-            static const float3 GrassGrade = float3(0.66, 0.76, 0.64);   // множитель цвета травяных видов: луг #9ca86c → #67804a
+            static const float3 GrassGrade = float3(0.56, 0.65, 0.61);   // множитель цвета травяных видов: луг #9ca86c → #576d42, приглушённый зелёный
+            static const float DryGame = 0.5;       // сила жёлтых проплешин сухой травы вне «бумаги» (на бумаге 1,4): иначе общий план уходит в жёлтое
+            static const float WearBlurM = 0.7;     // радиус сглаживания карты износа, м: без него под строем видны полосы по рядам
             static const float3 SoilGrade = float3(0.88, 0.86, 0.82);    // дорога, песок, камень — чуть темнее и теплее
             static const float3 WaterGrade = float3(0.80, 0.88, 0.94);   // вода глубже по тону
             static const float CrownCellM = 5.5;    // шаг крон леса, м (крона 6–9 м в поперечнике)
@@ -130,7 +132,7 @@ Shader "Journal/Ground"
                 if (k == 1 || k == 5)
                 {
                     float dry = VN(m / 48, 5);
-                    if (dry > 0.58) { float a = (dry - 0.58) * 1.4; col += (float3(196, 184, 118) / 255 - col) * a * float3(1, 0.7, 0.6); }
+                    if (dry > 0.58) { float a = (dry - 0.58) * (_JPaper > 0.5 ? 1.4 : DryGame); col += (float3(196, 184, 118) / 255 - col) * a * float3(1, 0.7, 0.6); }
                 }
                 else if (k == 10 && VN(m / 3.2, 8) > 0.6) col = float3(92, 118, 112) / 255;
                 // палитра игры (Г145): земля темнее и зеленее бумажной — отряды на ней ярче; «бумага» (F9) — прежние светлые тона
@@ -178,12 +180,12 @@ Shader "Journal/Ground"
                 if (nearK > 0)
                 {
                     float clump = VN(m / 0.9, 11) - 0.5, fine = VN(m / 0.22, 12) - 0.5;
-                    f += nearK * (0.07 * clump + (grass ? 0.06 : 0.035) * fine);
+                    f += nearK * (0.06 * clump + (grass ? 0.045 : 0.035) * fine);
                     if (grass)
                     {
-                        // штрихи травы — шум, вытянутый в одну сторону, будто траву причесал ветер; кочки — темнее и зеленее
-                        f += nearK * 0.07 * (VN(float2(m.x * 9 + m.y * 2.5, m.y * 1.6 - m.x * 0.4), 13) - 0.5);
-                        col = lerp(col, col * float3(0.93, 1.04, 0.86), nearK * saturate(clump * 2));
+                        // мелкая рябь травы — ровная во все стороны (вытянутый шум читался как смаз движения по кадру); кочки — чуть темнее
+                        f += nearK * 0.05 * (VN(m / 0.09, 13) - 0.5);
+                        col = lerp(col, col * float3(0.94, 1.0, 0.9), nearK * saturate(clump * 2));
                     }
                     // редкие точки по решётке SpeckCellM: на траве — белые и жёлтые цветы и тёмные кустики, на голой земле — камешки
                     float2 gc = floor(m / SpeckCellM); int gx = (int)gc.x, gy = (int)gc.y;
@@ -204,7 +206,9 @@ Shader "Journal/Ground"
                 // Дорога, скалы и мостовая не меняются — на них нечему мяться
                 if (_JWearInfo.z > 0.5 && soil && k != 2 && k != 11 && k != 19)
                 {
-                    float wr = SAMPLE_TEXTURE2D_LOD(_JWear, sampler_LinearClamp, m * _JWearInfo.xy, 0).r;
+                    float2 wu = m * _JWearInfo.xy, wo = WearBlurM * _JWearInfo.xy;
+                    float wr = 0.25 * (SAMPLE_TEXTURE2D_LOD(_JWear, sampler_LinearClamp, wu + wo, 0).r + SAMPLE_TEXTURE2D_LOD(_JWear, sampler_LinearClamp, wu - wo, 0).r
+                        + SAMPLE_TEXTURE2D_LOD(_JWear, sampler_LinearClamp, wu + float2(wo.x, -wo.y), 0).r + SAMPLE_TEXTURE2D_LOD(_JWear, sampler_LinearClamp, wu + float2(-wo.x, wo.y), 0).r);
                     if (wr > 0.004)
                     {
                         wr = saturate(wr * (0.7 + 0.6 * VN(m / 1.7, 21)) + (VN(m / 0.45, 22) - 0.5) * 0.25 * wr);
