@@ -132,7 +132,7 @@ function kitsF(u){
 const fScale = g => { const m = g.getTransform(); return Math.hypot(m.a, m.b) || 40; };   // px на метр холста, поворот не влияет
 function fLw(g, k = 1){
   const S = fScale(g), d = window.devicePixelRatio || 1, css = S / d;
-  return k * Math.max(1.05, Math.min(3.4, 0.4 + 0.0155 * css)) * d / S;
+  return k * Math.max(1.05, Math.min(4.6, 0.4 + 0.0155 * css)) * d / S;   // В21: потолок 4,6 px (был 3,4) — в атласе 256 точек на метр контур той же толщины в метрах, что был при 128
 }
 const fFine = g => fScale(g) / (window.devicePixelRatio || 1) >= 20;   // мелочь (швы, штрихи, заклёпки) — ближе 20 px/м
 function fEdge(g, k = 1, col = F_INK){ g.strokeStyle = col; g.lineWidth = fLw(g, k); g.stroke(); }
