@@ -5,7 +5,7 @@
 // плоская заливка, мягкая тень. Обмер образца — docs/iron-kings.md, раздел 8.
 // Оси — как в polygon-men.js: метры, вперёд — −y; у бойца начало — середина плеч, у коня — седло.
 
-const F_INK = "#2c1f19", F_INK_A = "rgba(44,31,25,.5)";
+const F_INK = "#3b2a1f", F_INK_A = "rgba(59,42,31,.5)";   // В21: обводка — тёплая коричневая, не почти чёрная
 const F_A = 0.25, F_B = 0.125;                 // капсула: полудлина (плечи 0,5 м), полуглубина
 const F_HEAD = [0, -0.03, 0.106];              // голова: центр (чуть вперёд) и радиус — 0,85 ширины капсулы
 const F_STEEL = "#b4b9bc", F_STEEL_D = "#868c90", F_SHINE = "#f1f3f4", F_MAIL = "#a2a7aa", F_MAIL_D = "#777c80";
@@ -391,21 +391,28 @@ function fShieldTop(g, sh){
 }
 
 // ═══ Оружие: в своих осях, рукоять в начале (там кисть), острие вперёд (−y) ═══
-const F_WBOX = Object.assign({}, WBOX, {halberd: [-0.12, -1.8, 0.18, 0.65], daneaxe: [-0.06, -1.32, 0.27, 0.45], sabre: [-0.09, -0.76, 0.13, 0.13],
-  katana: [-0.07, -0.8, 0.1, 0.2], javelin: [-0.05, -1.0, 0.05, 0.45], naginata: [-0.06, -1.68, 0.12, 0.65]});
-function fTip(g, y, len, w = 0.032, x = 0){ g.beginPath(); g.moveTo(x - w, y); g.quadraticCurveTo(x - w * 0.8, y - len * 0.6, x, y - len); g.quadraticCurveTo(x + w * 0.8, y - len * 0.6, x + w, y); g.lineTo(x, y + 0.03); g.closePath(); g.fillStyle = F_STEEL; g.fill(); fEdge(g, 0.6); }
+// В21 (Алекс 01.12.2026): копьё пехоты 2,5 м, древки в полтора раза толще, наконечник вдвое крупнее и листовидный
+const F_WBOX = Object.assign({}, WBOX, {spear: [-0.09, -1.8, 0.09, 0.8], pike: [-0.09, -4.16, 0.09, 0.78], lance: [-0.1, -3.04, 0.28, 0.68], fork: [-0.11, -1.25, 0.11, 0.47],
+  halberd: [-0.13, -1.86, 0.19, 0.66], daneaxe: [-0.06, -1.32, 0.27, 0.45], sabre: [-0.09, -0.76, 0.13, 0.13],
+  katana: [-0.07, -0.8, 0.1, 0.2], javelin: [-0.07, -1.08, 0.07, 0.47], naginata: [-0.06, -1.68, 0.12, 0.65]});
+function fTip(g, y, len, w = 0.032, x = 0){   // листовидный наконечник: шире всего на трети длины, втулка книзу, светлая грань и ребро посередине
+  g.beginPath(); g.moveTo(x - w * 0.42, y + 0.02); g.quadraticCurveTo(x - w * 1.35, y - len * 0.28, x, y - len); g.quadraticCurveTo(x + w * 1.35, y - len * 0.28, x + w * 0.42, y + 0.02); g.closePath();
+  g.fillStyle = F_STEEL; g.fill(); fEdge(g, 0.6);
+  g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x - w * 0.62, y - len * 0.3, x, y - len * 0.92); g.closePath(); g.fillStyle = F_SHINE; g.fill();
+  g.beginPath(); g.moveTo(x, y + 0.01); g.lineTo(x, y - len * 0.9); g.strokeStyle = F_INK_A; g.lineWidth = fLw(g, 0.35); g.stroke();
+}
 function fBlade(g, pts){ g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fillStyle = F_STEEL; g.fill(); fEdge(g, 0.6); }
 function fWeapon(g, w, col){
   switch(w){
-    case "spear": fStick(g, 0, 0.55, 0, -1.25, 0.03, F_WOOD); fTip(g, -1.25, 0.2); break;
-    case "pike": fStick(g, 0, 0.7, 0, -3.8, 0.034, F_WOOD); fTip(g, -3.8, 0.22, 0.028); break;
-    case "javelin": fStick(g, 0, 0.4, 0, -0.85, 0.022, "#a07c52"); fTip(g, -0.85, 0.11, 0.02); break;
+    case "spear": fStick(g, 0, 0.75, 0, -1.42, 0.045, F_WOOD); fStick(g, 0, -1.36, 0, -1.44, 0.05, F_STEEL_D); fTip(g, -1.44, 0.33, 0.062); break;
+    case "pike": fStick(g, 0, 0.7, 0, -3.8, 0.05, F_WOOD); fStick(g, 0, -3.72, 0, -3.82, 0.054, F_STEEL_D); fTip(g, -3.82, 0.3, 0.05); break;
+    case "javelin": fStick(g, 0, 0.4, 0, -0.85, 0.033, "#a07c52"); fTip(g, -0.85, 0.2, 0.042); break;
     case "halberd":   // древко, наконечник, топор вправо, клюв влево
-      fStick(g, 0, 0.6, 0, -1.5, 0.032, F_WOOD); fTip(g, -1.55, 0.2, 0.025);
+      fStick(g, 0, 0.6, 0, -1.5, 0.046, F_WOOD); fTip(g, -1.55, 0.27, 0.04);
       fBlade(g, [[0.016, -1.62], [0.14, -1.67], [0.155, -1.54], [0.14, -1.42], [0.016, -1.48]]);
       fBlade(g, [[-0.016, -1.57], [-0.1, -1.6], [-0.016, -1.52]]); break;
     case "daneaxe":   // длинная секира: широкое бородатое лезвие
-      fStick(g, 0, 0.4, 0, -1.12, 0.032, F_WOOD);
+      fStick(g, 0, 0.4, 0, -1.12, 0.046, F_WOOD);
       g.beginPath(); g.moveTo(0.016, -1.2); g.lineTo(0.16, -1.27); g.quadraticCurveTo(0.25, -1.06, 0.16, -0.87); g.lineTo(0.016, -1.02); g.closePath();
       g.fillStyle = F_STEEL; g.fill(); fEdge(g, 0.6); break;
     case "naginata":  // древко в лаке, изогнутый клинок
@@ -413,13 +420,13 @@ function fWeapon(g, w, col){
       g.beginPath(); g.moveTo(-0.018, -1.17); g.quadraticCurveTo(-0.03, -1.45, 0.06, -1.64); g.quadraticCurveTo(0.03, -1.4, 0.022, -1.17); g.closePath();
       g.fillStyle = F_SHINE; g.fill(); fEdge(g, 0.6); break;
     case "fork":
-      fStick(g, 0, 0.4, 0, -1.0, 0.03, F_WOOD);
+      fStick(g, 0, 0.4, 0, -1.0, 0.045, F_WOOD);
       g.beginPath(); g.moveTo(-0.06, -1.18); g.lineTo(-0.06, -1.03); g.quadraticCurveTo(-0.06, -0.98, 0, -0.98); g.quadraticCurveTo(0.06, -0.98, 0.06, -1.03); g.lineTo(0.06, -1.18);
       g.strokeStyle = F_INK; g.lineWidth = 0.022 + 2 * fLw(g, 0.6); g.stroke(); g.strokeStyle = F_STEEL; g.lineWidth = 0.022; g.stroke(); break;
     case "lance":
-      fStick(g, 0, 0.6, 0, -2.7, 0.042, "#a07c52");
+      fStick(g, 0, 0.6, 0, -2.7, 0.058, "#a07c52");
       g.beginPath(); g.ellipse(0, -0.06, 0.07, 0.028, 0, 0, 6.283); g.fillStyle = F_STEEL; g.fill(); fEdge(g, 0.6);
-      fTip(g, -2.7, 0.2, 0.026);
+      fTip(g, -2.7, 0.3, 0.046);
       g.beginPath(); g.moveTo(0.02, -2.46); g.lineTo(0.24, -2.38); g.lineTo(0.02, -2.29); g.closePath(); g.fillStyle = col; g.fill(); fEdge(g, 0.6); break;
     case "sword": case "falchion":
       fStick(g, 0, 0.09, 0, -0.03, 0.028, "#6a4a2e"); fStick(g, -0.07, -0.035, 0.07, -0.035, 0.022, F_STEEL_D);

@@ -49,7 +49,7 @@
       add("men", "shield/buckler/steel", [-0.15, -0.15, 0.15, 0.15], g => fShield(g, bk));
       // оружие; длинным древкам хватает половины разрешения
       for(const w of Object.keys(F_WBOX))
-        add("men", "weapon/" + w, F_WBOX[w].map((v, i) => v + (i < 2 ? -0.03 : 0.03)), g => fWeapon(g, w, KEY), ["pike", "lance", "spear", "fork", "halberd", "naginata", "daneaxe", "javelin"].includes(w) ? 0.5 : 1);
+        add("men", "weapon/" + w, F_WBOX[w].map((v, i) => v + (i < 2 ? -0.03 : 0.03)), g => fWeapon(g, w, KEY), 2);   // В21: оружие — в двойном разрешении атласа (256 точек на метр; древковое было в 64)
       for(const kind of ["bow", "recurve", "yumi"]) for(let st = 0; st <= 4; st++) add("men", `bow/${kind}/${st}`, [-0.5, -1.14, 0.45, 0.22], g => fBow(g, st, kind));
       for(let st = 0; st <= 3; st++) add("men", "xbow/" + st, [-0.3, -0.68, 0.38, 0.08], g => fXbow(g, st));
       // предплечье — белое (Unity умножает на цвет рукава), от локтя (0, 0) к кисти (0, −FA_LEN); кисти
@@ -180,13 +180,13 @@
       p.paint(g);
       return {p, c, w, h};
     }).sort((a, b) => b.h - a.h || b.w - a.w);
-    const W = 2048; let x = PAD, y = PAD, shelf = 0;
+    const W = atlas === "men" ? 4096 : 2048; let x = PAD, y = PAD, shelf = 0;   // В21: атлас бойцов — до 4096 (оружие в двойном разрешении)
     for(const it of items){
       if(x + it.w + PAD > W){ x = PAD; y += shelf + PAD; shelf = 0; }
       it.x = x; it.y = y; x += it.w + PAD; shelf = Math.max(shelf, it.h);
     }
     let H = 1; while(H < y + shelf + PAD) H *= 2;
-    if(H > 2048) throw new Error(`атлас ${atlas} выше 2048 (${H}) — Unity его ужмёт`);
+    if(H > W) throw new Error(`атлас ${atlas} выше ${W} (${H}) — Unity его ужмёт`);
     const A = document.createElement("canvas"); A.width = W; A.height = H;
     const ga = A.getContext("2d");
     const sprites = {};

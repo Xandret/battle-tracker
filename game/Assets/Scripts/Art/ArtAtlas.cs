@@ -31,7 +31,10 @@ namespace Journal.Art
             var inv = CultureInfo.InvariantCulture;
             var m = Regex.Match(json.text, "\"ppm\"\\s*:\\s*([0-9.]+)");
             a.Ppm = m.Success ? float.Parse(m.Groups[1].Value, inv) : 64;
+            // размер раскладки — из JSON: Unity может ужать текстуру при импорте (предел размера), доли от этого не меняются
             float W = tex.width, H = tex.height;
+            var mw = Regex.Match(json.text, "\"w\" *: *([0-9]+)"); var mh = Regex.Match(json.text, "\"h\" *: *([0-9]+)");
+            if (mw.Success && mh.Success) { W = float.Parse(mw.Groups[1].Value, inv); H = float.Parse(mh.Groups[1].Value, inv); }
             foreach (Match s in Regex.Matches(json.text, "\"([^\"]+)\"\\s*:\\s*\\[([^\\]]+)\\]"))
             {
                 var v = s.Groups[2].Value.Split(',');

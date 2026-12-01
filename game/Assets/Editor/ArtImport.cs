@@ -22,7 +22,7 @@ public sealed class ArtImport : AssetPostprocessor
         ti.wrapMode = TextureWrapMode.Clamp;
         if (assetPath.EndsWith("_tile.png"))   // ленты построек — повтор вдоль; фактура кровли (roof_*) — по обеим осям
         { ti.wrapModeU = TextureWrapMode.Repeat; ti.wrapModeV = assetPath.Contains("/roof_") ? TextureWrapMode.Repeat : TextureWrapMode.Clamp; }
-        ti.maxTextureSize = 2048;
+        ti.maxTextureSize = 4096;   // В21: атлас бойцов 4096×2048 (оружие в двойном разрешении)
         ti.npotScale = TextureImporterNPOTScale.None;
     }
 }
