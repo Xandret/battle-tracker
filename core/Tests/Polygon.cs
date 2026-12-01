@@ -532,6 +532,8 @@ static class Polygon
         public readonly Dictionary<string, int> BodyJumps = new Dictionary<string, int>();
         public int HorsePairsWorst; public string HorsePairsAt = "";   // Г122: кони вплотную   // BodyJumps — рисуемый курс тела коня (BodyFacing) прыгнул > 45° за кадр: «отряд, секунда» → сколько коней
         public readonly Dictionary<string, long> HorseByScene = new Dictionary<string, long>();
+        // разбивка пар «кони вплотную» по отрядам и отрезкам в 15 с: сколько пар и что отряд в это время делал (приказ, в схватке, «к бою», колонн, ход рамки)
+        public readonly Dictionary<(string scene, string unit, int slot), (long n, string what)> HorseByUnit = new Dictionary<(string, string, int), (long, string)>();
         public readonly Dictionary<string, int> SideWhy = new Dictionary<string, int>();   // «конь вбок» — по обстоятельствам шага
     }
     public static string TraceUnit; public static int TraceMan; public static bool TraceCol; public static double TraceNear; public static string DumpFile; public static double DumpEvery, DumpFrom, DumpTo = 1e9;   // след одного бойца по кадрам (зонд smooth --trace [--col])
@@ -558,6 +560,13 @@ static class Polygon
                     if (along < L * 0.8 && side < Wd * 0.8) { if (a.Foe == null && b.Foe == null) n++; else nm++; }   // глубоко внутри друг друга (капсулы с запасом)
                 }
             }
+        }
+        if (n > 0 && curRep != null)
+        {
+            var hk = (scene, m.P.U.Name, (int)(now / 15));
+            curRep.HorseByUnit.TryGetValue(hk, out var hv);
+            string what = hv.what ?? $"{(m.Order == null ? "нет" : m.Order.Kind + (m.Order.Kind == OrderKind.Attack ? " на " + m.Order.TargetId + (m.Order.Charge ? " натиск" : "") + (m.Order.Deploy ? " через точку" : "") : ""))}{(m.InMelee ? ", в схватке" : "")}{(m.Hurry ? ", к бою" : "")}{(m.Fleeing ? ", бежит" : "")}{(m.Gallop ? ", галоп" : "")}, колонн {m.Cols}/{m.NominalCols}, ход {m.Vs:0.0}";
+            curRep.HorseByUnit[hk] = (hv.n + n, what);
         }
         if (n > 0 && curRep != null) { curRep.HorsePairs += n; curRep.HorseByScene[scene] = (curRep.HorseByScene.TryGetValue(scene, out var v) ? v : 0) + n; if (n > curRep.HorsePairsWorst) { curRep.HorsePairsWorst = n; curRep.HorsePairsAt = $"{scene}, {now:0.0} с «{m.P.U.Name}»"; } }
         if (curRep != null) { curRep.HorseFrames++; curRep.HorsePairsMelee += nm; }

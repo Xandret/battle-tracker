@@ -479,6 +479,7 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("DVIA") == "0") Rules.Base.Move.DeployViaMinM = 0;
     if (Environment.GetEnvironmentVariable("DVDEG") != null) Rules.Base.Move.DeployViaMaxDeg = double.Parse(Environment.GetEnvironmentVariable("DVDEG"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("DVMIN") != null) Rules.Base.Move.DeployViaMinM = double.Parse(Environment.GetEnvironmentVariable("DVMIN"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("NSTOP") != null) Rules.Base.Move.NarrowStopAtFoe = Environment.GetEnvironmentVariable("NSTOP") == "1";
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";
@@ -538,6 +539,11 @@ if (args.Length > 0 && args[0] == "smooth")
     foreach (var kv in rep.SideWhy.OrderByDescending(k => k.Value).Take(10)) Console.WriteLine($"  конь вбок — {kv.Key}: {kv.Value}");
     foreach (var kv in rep.BodyJumps.OrderByDescending(k => k.Value).Take(8)) Console.WriteLine($"  курс тела коня прыгнул > 45°: {kv.Key} — {kv.Value} коней");
     foreach (var kv in rep.ByScene.OrderByDescending(k => k.Value)) Console.WriteLine($"  сцена «{kv.Key}»: {kv.Value}{(rep.HorseByScene.TryGetValue(kv.Key, out var hp) ? $"; кони вплотную {hp}" : "")}");
+    foreach (var g in rep.HorseByUnit.GroupBy(k => (k.Key.scene, k.Key.unit)).OrderByDescending(g => g.Sum(x => x.Value.n)).Take(12))
+    {
+        Console.WriteLine($"  кони вплотную · {g.Key.scene} · «{g.Key.unit}»: {g.Sum(x => x.Value.n)}");
+        foreach (var x in g.OrderBy(x => x.Key.slot).Where(x => x.Value.n >= 200)) Console.WriteLine($"      {x.Key.slot * 15,4} с: {x.Value.n,6} — {x.Value.what}");
+    }
     foreach (var kind in rep.ByKind.Keys) foreach (var l in rep.Lines.Where(l => l.Contains($": {kind} — ")).Take(all ? 1000 : 4)) Console.WriteLine("  " + l);
     foreach (var g in rep.Recs.GroupBy(r => r.kind)) { Console.WriteLine($"худшие по виду «{g.Key}»:"); foreach (var r in g.OrderByDescending(r => r.val).Take(6)) Console.WriteLine("  " + r.line); }
     Console.WriteLine("по отрядам и видам:");

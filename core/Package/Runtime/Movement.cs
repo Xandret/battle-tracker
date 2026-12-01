@@ -880,6 +880,16 @@ namespace BattleCore
                 foreach (var man in m.Men) if (man.Alive) { double back = -((man.X - P.X) * fx + (man.Y - P.Y) * fy); if (back > tail) tail = back; }
             }
             double from = Math.Max(0, s - tail), to = Math.Min(T.Length, s + LeadFor(1));
+            // Г138: путь атаки кончается в центре цели, но середина строя дальше линии врага не пройдёт — проход за ней не меряем
+            // (учебное поле: «Королевская стража» шла в натиск на колонну у брода, проход в центре цели — между берегами — сжимал её
+            // со 100 до 74 колонн перед самым ударом, и всю рубку она стояла сжатой: кони друг в друге)
+            if (M.NarrowStopAtFoe && m.Order != null && m.Order.Kind == OrderKind.Attack)
+                foreach (var q in ms)
+                    if (q != m && q.P.U.Id == m.Order.TargetId)
+                    {
+                        if (JsMath.Hypot(q.P.X - m.Order.X, q.P.Y - m.Order.Y) < 20) to = Math.Min(to, Math.Max(s, T.Length - (Math.Min(q.P.Fp.Front, q.P.Fp.Depth) + P.Fp.Depth) / 2));
+                        break;
+                    }
             int want = m.NominalCols; bool wantFriend = false;
             // Б1: колонны узкие (1 м) и чувствуют каждые полметра прохода — точки проверки привязаны к меткам пути, а не к
             // хвосту строя (иначе соседние проверки то попадают на узость, то проскакивают её)
