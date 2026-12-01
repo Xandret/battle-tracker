@@ -1030,6 +1030,24 @@ namespace Journal.Play
             else if (Phase == PlayPhase.Orders) { DrainPreviews(); FlushAdvice(); }
             HandleInput();
             if (viewer != null && !ViewerHeld) viewer.T = ShowTime;
+            FightCam();
+        }
+        // В21 (Алекс 01.12.2026: «приближай камеру к схватке при показе хода»): как только в показе хода появилась рукопашная — камера
+        // один раз за показ встаёт к ней вплотную; дальше игрок водит её сам. Показ кончился (или пауза на приказы) — вид возвращается,
+        // каким был при приказах. Только камера — на ход боя не влияет
+        bool fightCamOn, fightCamWas; (Vector3 pos, float size) fightCamSave;
+        void FightCam()
+        {
+            if (viewer == null || ViewerHeld) return;
+            bool show = Phase == PlayPhase.Showing;
+            if (show && !fightCamWas) fightCamOn = false;
+            if (show && !fightCamOn && viewer.FightAt(ShowTime, out var r))
+            {
+                fightCamOn = true; fightCamSave = viewer.View;
+                viewer.FitRect(r.xMin, r.yMin, r.xMax, r.yMax);
+            }
+            if (!show && fightCamWas && fightCamOn) { viewer.View = fightCamSave; fightCamOn = false; }
+            fightCamWas = show;
         }
 
         // Счёт идёт впереди показа на ~0,6 с, не дольше 12 мс за кадр; показ не обгоняет досчитанное (Г43)

@@ -258,6 +258,29 @@ namespace Journal.Viewer
         }
         // ── кадр: вся карта, рамка или точка — в части экрана, свободной от интерфейса игры (Insets) ──
         public void FitView() { if (rec != null) FitRect(0, 0, (float)rec.W, (float)rec.H); }
+        // В21 (Алекс 01.12.2026): показ хода открывается вблизи — у схватки. Вид камеры можно запомнить и вернуть
+        public (Vector3 pos, float size) View
+        {
+            get { Init(); return (cam.transform.position, cam.orthographicSize); }
+            set { Init(); cam.transform.position = value.pos; cam.orthographicSize = value.size; }
+        }
+        // где идёт рукопашная в миг t: рамка вокруг бойцов в схватке у отряда, где их больше всего (полуширина 20…45 м); нет схватки — false
+        public bool FightAt(double t, out Rect r)
+        {
+            r = default;
+            if (rec == null || rec.Men == null || rec.Men.Count == 0 || rec.Dt <= 0) return false;
+            int f = Mathf.Clamp((int)Math.Floor(t / rec.Dt), 0, rec.Men.Count - 1); var fr = rec.Men[f]; if (fr == null) return false;
+            MenFrame best = null; int bn = 0;
+            foreach (var m in fr) if (m != null && m.Eng != null && m.Eng.Length > bn && m.Xyh != null) { best = m; bn = m.Eng.Length; }
+            if (best == null) return false;
+            double sx = 0, sy = 0; int n = 0;
+            foreach (int id in best.Eng) { if (3 * id + 1 >= best.Xyh.Length || float.IsNaN(best.Xyh[3 * id])) continue; sx += best.Xyh[3 * id]; sy += best.Xyh[3 * id + 1]; n++; }
+            if (n == 0) return false;
+            float cx = (float)(sx / n), cy = (float)(sy / n), d2 = 0;
+            foreach (int id in best.Eng) { if (3 * id + 1 >= best.Xyh.Length || float.IsNaN(best.Xyh[3 * id])) continue; float dx = best.Xyh[3 * id] - cx, dy = best.Xyh[3 * id + 1] - cy; d2 += dx * dx + dy * dy; }
+            float hw = Mathf.Clamp(1.6f * Mathf.Sqrt(d2 / n) + 8, 20, 45);
+            r = new Rect(cx - hw, cy - hw * 0.5f, 2 * hw, hw); return true;
+        }
         public void FitRect(float x0, float y0, float x1, float y1)
         {
             Init();
