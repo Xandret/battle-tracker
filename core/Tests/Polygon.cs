@@ -372,6 +372,15 @@ static class Polygon
             list.Add(sc);
         }
         {
+            // Г138 (01.12.2026): учебное поле — «Королевская стража» (1000 коней, фронт 300 м) бьёт галопом в голову колонны: 85 колонн из 100
+            // врага перед собой не имеют и сбиваются в кучу
+            var sc = new Scene { Name = "Г138: натиск в узкую цель", Turns = 2, Geo = MoveTests.Open(900, 700), Note = "1000 рыцарей с натиском бьют 150 рыцарей (цель в шесть раз у́же): колонны без врага впереди придерживают коней и заходят во фланг строем, кони не сбиваются в кучу." };
+            sc.Battle = new Battle(sc.Geo, R0, new EngineContext { Rng = new Mulberry32(2032).Next });
+            var pa3 = sc.Fighter("knights", 1, "Синие", 450, 500, 0, faction: 1); var pb3 = sc.Fighter("knights", 2, "Красные", 450, 250, 180, faction: 2, men: 150);
+            sc.Order(pa3, new MoveOrder { Kind = OrderKind.Attack, TargetId = 2, Charge = true }); sc.Order(pb3, new MoveOrder { Kind = OrderKind.Hold });
+            list.Add(sc);
+        }
+        {
             // Г144 (29.11.2026): на учебном поле конница после рубки шла через брод и сбивалась в кучу — 885 пар коней в одной точке
             var sc = new Scene { Name = "Г144: конница через брод", Turns = 5, Geo = MoveTests.Open(1000, 1000), Note = "Ручей поперёк поля, брод 80 м: 800 рыцарей и 1000 пехоты переходят его — сужаются, идут очередью, не сбиваются в кучу." };
             Terrain.PaintRect(sc.Geo.Map, "t", 0, 100, 199, 102, Terrain.Id("water"));

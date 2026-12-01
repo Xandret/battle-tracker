@@ -1389,7 +1389,7 @@ namespace BattleCore
                 // фланга — дальше вокруг заднего угла, вдоль тыла, и так до дальнего фланга. Соседние колонны при этом не меняют
                 // взаимного положения. Угол — WindPhi (рад, растёт не быстрее хода крайней колонны в охвате)
                 Dictionary<int, double> inner = null;   // колонны против стороны врага: где они вдоль неё (оси стороны)
-                Dictionary<int, (double r, int sg)> wind = null; Mover wy = null; int wside = 0; double wT = 0, wN = 0, wOff = 0;
+                Dictionary<int, (double r, int sg)> wind = null; HashSet<int> windHold = null; Mover wy = null; int wside = 0; double wT = 0, wN = 0, wOff = 0;
                 if (R.Men.WrapWind && MenMode && ahead.Count > 0)
                 {
                     wy = ahead.OrderBy(q => JsMath.Hypot(q.P.X - x.P.X, q.P.Y - x.P.Y)).First();
@@ -1411,8 +1411,31 @@ namespace BattleCore
                         double rr = Math.Abs(a) - wT;
                         if (rr < fW / 2) { inner[g.Key] = a; continue; }   // против фронта врага — в линии
                         int sg = a > 0 ? 1 : -1;
+                        // Г138: крыло заходит не дальше своего фланга и половины тыла врага (там встречает другое крыло); колонны дальше
+                        // стоят в линии и ждут. Раньше крыло в 130 м наматывалось на отряд с обводом в 120 м целиком, и второе — поверх
+                        // него: 1000 коней в три слоя вокруг 150 (учебное поле, «Королевская стража» у брода)
+                        if (R.Men.WrapWindCap && rr > 2 * wN + 2 * wT * R.Men.WrapWindRearShare + fW / 2) { (windHold ??= new HashSet<int>()).Add(g.Key); continue; }
                         wind[g.Key] = (rr, sg);
                         if (sg > 0) maxP = Math.Max(maxP, rr); else maxN = Math.Max(maxN, rr);
+                    }
+                    // Г138: место колонны у врага (где она встанет, когда крыло ляжет вдоль его сторон) непроходимо — вода, стена, край
+                    // поля: эта колонна и все дальше неё по крылу в охват не идут, стоят в линии. Раньше шли к месту в реке и сбивались
+                    // у берега (учебное поле: «Королевская стража» бьёт голову колонны, стоящей в броде)
+                    if (R.Men.WrapWindPassable && x.Field != null && wind.Count > 0)
+                    {
+                        foreach (int sgn in new[] { 1, -1 })
+                        {
+                            double cut = double.PositiveInfinity;
+                            foreach (var kv in wind.Where(q => q.Value.sg == sgn).OrderBy(q => q.Value.r))
+                            {
+                                var at = WindAt(kv.Value.r, sgn, 3 * Math.PI / 2);
+                                if (!MoveSim.Free(x.Field, at.wx, at.wy)) { cut = kv.Value.r; break; }
+                            }
+                            if (double.IsPositiveInfinity(cut)) continue;
+                            foreach (int key in wind.Where(q => q.Value.sg == sgn && q.Value.r >= cut - 1e-9).Select(q => q.Key).ToList()) { wind.Remove(key); (windHold ??= new HashSet<int>()).Add(key); }
+                            double mx = 0; foreach (var q in wind.Values) if (q.sg == sgn) mx = Math.Max(mx, q.r);
+                            if (sgn > 0) maxP = mx; else maxN = mx;
+                        }
                     }
                     // угол растёт так, чтобы самая дальняя на вращающемся луче колонна шла не быстрее хода в охват
                     double vW = Math.Min(BattleMap.IsHorse(x.P.U) ? R.Men.WrapFightHorseMps : R.Men.WrapFightFootMps, MoveSim.TopSpeed(x.P.U, R)) * R.Men.WrapWindSpeedK, dtW = ContactEverySec;
@@ -1432,7 +1455,20 @@ namespace BattleCore
                 // место колонны крыла: r — на сколько она свисает за угол, sg — с какого конца стороны
                 void WindPlace(List<int> col, double r0, int sg)
                 {
-                    var WQ = wy.P; double phi = sg > 0 ? x.WindPhiP : x.WindPhiN;
+                    var at = WindAt(r0, sg, sg > 0 ? x.WindPhiP : x.WindPhiN);
+                    foreach (int k in col)
+                    {
+                        var s = x.Figs[k];
+                        if (s.WFoe != wy) s.WSeekMan = null;
+                        s.Wrap = true; s.WFoe = wy; s.WSlotX = at.lx; s.WSlotY = at.ly; s.WNx = at.nx; s.WNy = at.ny; s.WBehind = 0;
+                        if (SeekHolds(s)) continue;   // сама держится за выбранного бойца врага — место у рамки её не перебивает
+                        s.WX = at.wx; s.WY = at.wy; s.WH = at.face;
+                    }
+                }
+                // где стоит колонна крыла при угле phi: в осях врага (lx, ly, нормаль наружу nx, ny) и в мире (wx, wy, курс face)
+                (double lx, double ly, double nx, double ny, double wx, double wy, double face) WindAt(double r0, int sg, double phi)
+                {
+                    var WQ = wy.P;
                     double[] L = { 0, 2 * wN, 2 * wT, 2 * wN };
                     int kk = Math.Min(2, (int)(phi / (Math.PI / 2))); double ph = phi - kk * Math.PI / 2;
                     (double x, double y) Rot(double vx, double vy, double al) => (vx * Math.Cos(al) - vy * Math.Sin(al), vx * Math.Sin(al) + vy * Math.Cos(al));
@@ -1453,15 +1489,7 @@ namespace BattleCore
                     (double x, double y) Loc(double a, double b) => wside == 0 ? (a, b) : wside == 1 ? (-a, -b) : wside == 2 ? (b, -a) : (-b, a);
                     var pl = Loc(px, py); var nl = Loc(nx, ny);
                     WQ.ToWorld(pl.x, pl.y, out var wx, out var wyy); WQ.ToWorld(pl.x - nl.x, pl.y - nl.y, out var ix, out var iy);
-                    double face = MoveSim.HeadingOf(ix - wx, iy - wyy);
-                    foreach (int k in col)
-                    {
-                        var s = x.Figs[k];
-                        if (s.WFoe != wy) s.WSeekMan = null;
-                        s.Wrap = true; s.WFoe = wy; s.WSlotX = pl.x; s.WSlotY = pl.y; s.WNx = nl.x; s.WNy = nl.y; s.WBehind = 0;
-                        if (SeekHolds(s)) continue;   // сама держится за выбранного бойца врага — место у рамки её не перебивает
-                        s.WX = wx; s.WY = wyy; s.WH = MoveSim.Norm(face);
-                    }
+                    return (pl.x, pl.y, nl.x, nl.y, wx, wyy, MoveSim.Norm(MoveSim.HeadingOf(ix - wx, iy - wyy)));
                 }
                 // Г144: в охват идут только колонны с края строя — сплошной ряд не бьющихся колонн от фланга до первой, что бьётся в линии.
                 // Свободные колонны в середине строя стоят на местах: раньше они шли к флангу вдоль фронта сквозь свои ряды, их
@@ -1490,6 +1518,7 @@ namespace BattleCore
                     var col = g.ToList();
                     var head = x.Figs[col[0]];
                     if (wind != null && wind.TryGetValue(g.Key, out var wr)) { WindPlace(col, wr.r, wr.sg); continue; }
+                    if (windHold != null && windHold.Contains(g.Key) && !engaged.ContainsKey(g.Key)) { foreach (int k in col) { x.Figs[k].Wrap = false; x.Figs[k].WFoe = null; } continue; }
                     if (engaged.ContainsKey(g.Key))
                     {
                         if (col.Any(k => x.Figs[k].Wrap) && head.WFoe != null && foes.Contains(head.WFoe))
