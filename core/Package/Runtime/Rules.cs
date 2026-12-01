@@ -391,6 +391,9 @@ namespace BattleCore
             // PairGapM + PairGapLenK × (длина − WeaponLenFoot); пара стоит на зазоре того, у кого оружие длиннее. Боец с коротким на
             // свой удар шагает под длинное (шаг длиннее на разницу зазоров, не быстрее StepInMaxMps) и отходит (StepBackMps).
             // Длины — вперёд от руки: меч 0,9, копьё 1,8 (задаёт отряд, Unit.WeaponLen), пика 4,2. Черновик до ГМа
+            // Г138: щит — признак снаряжения отряда (Unit.Shield; по типу: пехота и конница со щитом, пикинёры и стрелки без). Бойцу без
+            // щита исход «на щит» не выпадает: доля NoShieldToWeapon уходит в «отбит оружием», остальное — в «мимо». На потери не влияет
+            public bool ShieldFoot = true, ShieldPike = false, ShieldArcher = false, ShieldHorse = true; public double NoShieldToWeapon = 0.6;
             public bool PairByWeapon = true; public double WeaponLenFoot = 0.9, WeaponLenPike = 4.2, WeaponLenHorse = 0.9, PairGapLenK = 0.7, StepInMaxMps = 4, StepBackMps = 2.5;
             public double PairReachM = 1.4;   // достаёт с шагом в удар: зазор PairGapM + шаг StepInM (вместо ReachM)
             public double PairGapM = 0.9, StepInM = 0.4, StepInSec = 0.25, StepBackSec = 0.75;   // прежние выпады по синусоиде (Г78, LungeAmpM) в парах выключены

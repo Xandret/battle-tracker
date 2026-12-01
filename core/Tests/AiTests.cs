@@ -314,6 +314,31 @@ static class AiTests
             }
             True(dist[1] >= dist[0] + 0.4 && dist[2] >= dist[0] + 1.5, $"между бойцами пары (середина): мечи {dist[0]:0.00} м, копьё {dist[1]:0.00} м, пика {dist[2]:0.00} м");
         });
+
+        yield return ("Г138, щит: отряд без щита (Unit.Shield = 0) ударов «на щит» не принимает — их доля уходит в «отбит оружием» и «мимо»; у отряда со щитом они есть; потери от этого не меняются", () =>
+        {
+            var lost = new double[2]; var onShield = new int[2, 2]; var parried = new int[2];
+            for (int c = 0; c < 2; c++)
+            {
+                var bt = New(96, 400, 400);
+                var ua = U("infantry", 1, "Синие", 200, 1); var ub = U("infantry", 2, "Красные", 200, 2); if (c == 1) ub.Shield = 0;
+                var a = bt.Add(ua, 200, 215, 0); var b = bt.Add(ub, 200, 185, 180);
+                bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                var seen = new HashSet<(int, int, double)>();
+                bt.Turn(tt =>
+                {
+                    for (int side = 0; side < 2; side++)
+                        foreach (var x in (side == 0 ? a : b).Men)
+                            if (x.Alive && !double.IsNaN(x.StT0) && seen.Add((side, x.Id, x.StT0)))
+                            { if (x.StOut == 2) onShield[c, 1 - side]++; if (x.StOut == 3 && side == 0) parried[c]++; }
+                });
+                lost[c] = 400 - a.P.U.Soldiers - b.P.U.Soldiers;
+            }
+            True(onShield[0, 0] > 20 && onShield[0, 1] > 20, $"оба со щитами: «на щит» приняли {onShield[0, 0]} и {onShield[0, 1]}");
+            True(onShield[1, 1] == 0 && onShield[1, 0] > 20, $"красные без щита: «на щит» приняли {onShield[1, 1]}, синие со щитом — {onShield[1, 0]}");
+            True(parried[1] > parried[0] * 1.5, $"ударов синих, отбитых оружием: со щитом у цели {parried[0]}, без щита {parried[1]}");
+            True(Math.Abs(lost[0] - lost[1]) <= Math.Max(4, lost[0] * 0.15), $"потери за ход: {lost[0]:0} и {lost[1]:0}");
+        });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));
     static AiKind TaskOfKind(this Mover m, Battle bt) => bt.TaskOf(m).Kind;
