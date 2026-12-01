@@ -40,10 +40,11 @@ namespace Journal.Viewer
             return m;
         }
         // бой: отряды живут в Battle
-        public Mover Fighter(string tpl, int id, string name, double x, double y, double facing, int faction = 1, double men = 1000, int ranks = 0, double weaponLen = 0)
+        public Mover Fighter(string tpl, int id, string name, double x, double y, double facing, int faction = 1, double men = 1000, int ranks = 0, double weaponLen = 0, bool noShield = false)
         {
             var t = Templates.Get(tpl);
             var u = t.Make(id, name, men, faction); if (ranks > 0) u.Ranks = ranks;
+            if (noShield) u.Shield = 0;   // Г138: облик без щита (двуручное) — движку: исход «на щит» не выпадает
             if (u.WeaponLen <= 0) u.WeaponLen = weaponLen > 0 ? weaponLen : Journal.Art.Kits.WeaponLenOf(tpl, u.Type);   // Г138 (Д6): дистанция пары — по длине оружия   // выбранная глубина строя (Г101)
             var m = Battle.Add(u, x, y, facing);
             Units.Add((m, null)); Tpl[m] = tpl;
@@ -120,7 +121,7 @@ namespace Journal.Viewer
                 var d = PolyDefs[i]; if (d.a == null || (i < PolyPairs ? 0 : 1) != hall) continue;
                 var (cx, cy) = PolyAt(i);
                 int ia = 100 + 2 * i, ib = 101 + 2 * i, ranks = hall == 0 ? (d.na > 6 ? 2 : 1) : 0;
-                var a = sc.Fighter(d.a, ia, d.name + " — свои", cx, cy - d.gap / 2, 180, faction: 1, men: d.na, ranks: ranks, weaponLen: PolyWeapon.TryGetValue(d.name, out var pw) && pw.w == "daneaxe" ? 1.5 : 0);
+                var a = sc.Fighter(d.a, ia, d.name + " — свои", cx, cy - d.gap / 2, 180, faction: 1, men: d.na, ranks: ranks, weaponLen: PolyWeapon.TryGetValue(d.name, out var pw) && pw.w == "daneaxe" ? 1.5 : 0, noShield: PolyWeapon.TryGetValue(d.name, out var pw2) && pw2.noShield);
                 var b = sc.Fighter(d.b, ib, d.name + " — враг", cx, cy + d.gap / 2, 0, faction: 2, men: d.nb, ranks: ranks);
                 if (d.aAtk) sc.Order(a, new MoveOrder { Kind = OrderKind.Attack, TargetId = ib, Charge = d.aCh });
                 if (d.bAtk) sc.Order(b, new MoveOrder { Kind = OrderKind.Attack, TargetId = ia, Charge = d.bCh });
