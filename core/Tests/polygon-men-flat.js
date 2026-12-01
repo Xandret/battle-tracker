@@ -6,8 +6,9 @@
 // Оси — как в polygon-men.js: метры, вперёд — −y; у бойца начало — середина плеч, у коня — седло.
 
 const F_INK = "#3b2a1f", F_INK_A = "rgba(59,42,31,.5)";   // В21: обводка — тёплая коричневая, не почти чёрная
-const F_A = 0.25, F_B = 0.125;                 // капсула: полудлина (плечи 0,5 м), полуглубина
-const F_HEAD = [0, -0.03, 0.106];              // голова: центр (чуть вперёд) и радиус — 0,85 ширины капсулы
+// В21 (Алекс 01.12.2026, «перерисуй формы»): как у образца — корпус крупный и глубокий (главное цветное пятно), голова на нём, а не вместо него
+const F_A = 0.285, F_B = 0.165;                 // капсула: полудлина (плечи 0,5 м), полуглубина
+const F_HEAD = [0, -0.02, 0.112];              // голова: центр (чуть вперёд) и радиус — 0,85 ширины капсулы
 const F_STEEL = "#b4b9bc", F_STEEL_D = "#868c90", F_SHINE = "#f1f3f4", F_MAIL = "#a2a7aa", F_MAIL_D = "#777c80";
 const F_WOOD = "#8f6c44", F_BOOT = "#3d2e23", F_BRASS = "#c9a24a", F_LACQ = "#2b2422";
 const F_HAND = {skin: "#d6a67e", glove: "#6a5038", plate: F_STEEL};
@@ -130,9 +131,10 @@ function kitsF(u){
 // ═══ Общие кисти ═══
 // Контур — почти постоянной толщины на экране: 1 px вдали, до ~3 px вплотную (у образца так же). k — доля от контура тела.
 const fScale = g => { const m = g.getTransform(); return Math.hypot(m.a, m.b) || 40; };   // px на метр холста, поворот не влияет
+let fBold = 1;   // В21: множитель толщины линий — шлемы и кони рисуются жирнее (детали читаются с высоты)
 function fLw(g, k = 1){
   const S = fScale(g), d = window.devicePixelRatio || 1, css = S / d;
-  return k * Math.max(1.05, Math.min(4.6, 0.4 + 0.0155 * css)) * d / S;   // В21: потолок 4,6 px (был 3,4) — в атласе 256 точек на метр контур той же толщины в метрах, что был при 128
+  return k * fBold * Math.max(1.05, Math.min(4.6, 0.4 + 0.0155 * css)) * d / S;   // В21: потолок 4,6 px (был 3,4) — в атласе 256 точек на метр контур той же толщины в метрах, что был при 128
 }
 const fFine = g => fScale(g) / (window.devicePixelRatio || 1) >= 20;   // мелочь (швы, штрихи, заклёпки) — ближе 20 px/м
 function fEdge(g, k = 1, col = F_INK){ g.strokeStyle = col; g.lineWidth = fLw(g, k); g.stroke(); }
@@ -210,11 +212,18 @@ function fTex(g, a, x0, y0, x1, y1){
   } else return;
   g.strokeStyle = a === "scale" ? "#77725f" : a === "lamellar" ? "#7d8386" : F_MAIL_D; g.lineWidth = fLw(g, 0.4); g.stroke();
 }
+// метки на одежде, как у образца: две жирные линии вдоль плеч позади головы или шевроны на плечах — тёмным поверх любого цвета
+function fMarks(g, kind){
+  g.beginPath();
+  if(kind === 1) for(const s of [-1, 1]) for(const d of [0, 0.055]){ g.moveTo(s * (0.14 + d), -0.2); g.lineTo(s * (0.2 + d), 0.01); g.lineTo(s * (0.14 + d), 0.2); }
+  else { g.moveTo(-1, 0.07); g.lineTo(1, 0.07); g.moveTo(-1, 0.115); g.lineTo(1, 0.115); }
+  g.strokeStyle = "rgba(59,42,31,.42)"; g.lineWidth = fLw(g, 0.8); g.lineJoin = "miter"; g.stroke(); g.lineJoin = "round";
+}
 function fBody(g, k){
   const L = fLayout(k), a = k.armour, base = L === "cloth" || L === "dou" ? k.cloth : F_ARMC[a];
-  if(L === "tabard" || L === "cloak" || L === "kaftan") fDisc(g, F_HEAD[0], F_HEAD[1], 0.135, F_MAIL, 0.5);   // бармица кольцом вокруг шлема
+  if(L === "tabard" || L === "cloak" || L === "kaftan") fDisc(g, F_HEAD[0], F_HEAD[1], 0.15, F_MAIL, 0.5);   // бармица кольцом вокруг шлема
   if(L === "lacing") for(const s of [-1, 1]){   // содэ — большие наплечники-щитки, шнуровка цвета стороны
-    g.save(); g.translate(s * 0.255, 0.005); g.rotate(s * 0.12);
+    g.save(); g.translate(s * 0.29, 0.005); g.rotate(s * 0.12); g.scale(1.1, 1.3);
     g.beginPath(); g.rect(-0.07, -0.115, 0.14, 0.23); g.fillStyle = F_ARMC.oyoroi; g.fill();
     g.save(); g.clip(); g.fillStyle = k.col; for(let y = -0.105; y < 0.12; y += 0.046) g.fillRect(-1, y, 2, 0.018); g.restore();
     g.beginPath(); g.rect(-0.07, -0.115, 0.14, 0.23); fEdge(g, 0.8); g.restore();
@@ -223,45 +232,46 @@ function fBody(g, k){
   g.save(); fCapsule(g); g.clip();
   switch(L){
     case "tabard": {
-      const w = 0.14;
-      fTex(g, a, -0.26, -0.12, 0.26, 0.13);
+      const w = 0.15;
+      fTex(g, a, -0.3, -0.17, 0.3, 0.17);
       if(a === "plate") for(const s of [-1, 1]){   // наплечник с ободом и бликом
-        g.beginPath(); g.arc(s * 0.2, 0, 0.075, 0, 6.283); fEdge(g, 0.45, F_STEEL_D); fShine(g, s * 0.2, 0, 0.05);
+        g.beginPath(); g.arc(s * 0.225, 0, 0.095, 0, 6.283); fEdge(g, 0.7, F_STEEL_D); fShine(g, s * 0.225, 0, 0.065);
       }
       g.save(); g.beginPath(); g.rect(-w, -1, 2 * w, 2); g.fillStyle = k.col; g.fill(); g.clip(); fDevice(g, k.tabard, k.c2); g.restore();
       g.beginPath(); g.moveTo(-w, -1); g.lineTo(-w, 1); g.moveTo(w, -1); g.lineTo(w, 1); fEdge(g, 0.5);
       break;
     }
     case "cloak":
-      fTex(g, a, -0.26, -0.12, 0.26, 0.13);
+      fTex(g, a, -0.3, -0.17, 0.3, 0.17);
       g.beginPath(); g.moveTo(-0.3, 0.012); g.quadraticCurveTo(0, -0.025, 0.3, 0.012); g.lineTo(0.3, 0.3); g.lineTo(-0.3, 0.3); g.closePath();
       g.fillStyle = k.col; g.fill(); fEdge(g, 0.6);
-      fDisc(g, 0.135, 0.004, 0.022, F_BRASS, 0.45);   // фибула на правом плече
+      fDisc(g, 0.16, 0.0, 0.028, F_BRASS, 0.5);   // фибула на правом плече
       break;
     case "kaftan":
-      g.fillStyle = k.col; g.fillRect(-1, -1, 0.87, 2); g.fillRect(0.13, -1, 1, 2);
-      fTex(g, a, -0.13, -0.12, 0.13, 0.13);
-      g.beginPath(); g.moveTo(-0.13, -1); g.lineTo(-0.13, 1); g.moveTo(0.13, -1); g.lineTo(0.13, 1); fEdge(g, 0.5);
+      g.fillStyle = k.col; g.fillRect(-1, -1, 0.85, 2); g.fillRect(0.15, -1, 1, 2);
+      fTex(g, a, -0.15, -0.17, 0.15, 0.17);
+      g.beginPath(); g.moveTo(-0.15, -1); g.lineTo(-0.15, 1); g.moveTo(0.15, -1); g.lineTo(0.15, 1); fEdge(g, 0.6);
       break;
     case "lacing":
-      g.fillStyle = k.col; for(let y = -0.112; y < 0.13; y += 0.042) g.fillRect(-1, y, 2, 0.015);
+      g.fillStyle = k.col; for(let y = -0.15; y < 0.17; y += 0.05) g.fillRect(-1, y, 2, 0.02);
       break;
     case "dou":
-      g.fillStyle = F_ARMC.dou; g.fillRect(-0.15, -1, 0.3, 2);
-      g.beginPath(); g.moveTo(-0.15, -1); g.lineTo(-0.15, 1); g.moveTo(0.15, -1); g.lineTo(0.15, 1); fEdge(g, 0.5);
-      fDisc(g, 0, 0.07, 0.03, k.col, 0.4);   // мон цвета стороны
+      g.fillStyle = F_ARMC.dou; g.fillRect(-0.17, -1, 0.34, 2);
+      g.beginPath(); g.moveTo(-0.17, -1); g.lineTo(-0.17, 1); g.moveTo(0.17, -1); g.lineTo(0.17, 1); fEdge(g, 0.6);
+      fDisc(g, 0, 0.1, 0.036, k.col, 0.5);   // мон цвета стороны
       break;
     case "cloth":
-      if(a === "leather" && fFine(g)){ g.fillStyle = "#e3dccb"; for(const y of [-0.07, 0.075]) for(let x = -0.19; x <= 0.19; x += 0.038){ g.beginPath(); g.arc(x, y, 0.008, 0, 6.283); g.fill(); } }
+      if(a === "leather" && fFine(g)){ g.fillStyle = "#e3dccb"; for(const y of [-0.105, 0.105]) for(let x = -0.21; x <= 0.215; x += 0.07){ g.beginPath(); g.arc(x, y, 0.013, 0, 6.283); g.fill(); } }
+      fMarks(g, a === "leather" ? 1 : 0);
       break;
   }
-  if(fFine(g)){ fSeams(g); fHatch(g, 0.07, -0.1); fHatch(g, -0.19, 0.1, 5, -1); }
   g.restore();
-  fCapsule(g); fEdge(g);
+  fCapsule(g); fEdge(g, 1.1);
 }
 
 // ═══ Голова и шлемы (начало осей — центр головы) ═══
-function fHead(g, k){
+function fHead(g, k){ const b0 = fBold; fBold = 1.35; g.save(); try { fHead0(g, k); } finally { g.restore(); fBold = b0; } }
+function fHead0(g, k){
   const r = F_HEAD[2], c = k.helmCol, S = F_STEEL;
   const rays = (n, r0, r1, col, kk = 0.45, a0 = 0) => { g.beginPath(); for(let i = 0; i < n; i++){ const a = a0 + i * 6.283 / n; g.moveTo(Math.sin(a) * r0, -Math.cos(a) * r0); g.lineTo(Math.sin(a) * r1, -Math.cos(a) * r1); } g.strokeStyle = col; g.lineWidth = fLw(g, kk); g.stroke(); };
   switch(k.helm){
@@ -285,12 +295,12 @@ function fHead(g, k){
       g.strokeStyle = shade(c, -0.3); g.lineWidth = fLw(g, 0.45); g.stroke();
       fDisc(g, 0, 0, 0.03, shade(c, -0.08), 0.4); break;
     case "kettle":   // шапель: широкие поля и купол
-      fDisc(g, 0, 0, 0.155, S, 0.55); fDisc(g, 0, 0, 0.09, shade(S, 0.1), 0.45); fShine(g, 0, 0, 0.06); break;
+      fDisc(g, 0, 0, 0.165, S, 0.6); fDisc(g, 0, 0, 0.095, shade(S, 0.1), 0.5); fShine(g, 0, 0, 0.065); break;
     case "capSteel":
       fDisc(g, 0, 0, r, S, 0.55); g.beginPath(); g.arc(0, 0, 0.068, 0, 6.283); fEdge(g, 0.45, F_STEEL_D); fShine(g, 0, 0, 0.05); break;
     case "nasal":    // наносник вперёд, гребень-шов
-      g.beginPath(); g.rect(-0.016, -r - 0.035, 0.032, 0.05); g.fillStyle = S; g.fill(); fEdge(g, 0.5);
-      fDisc(g, 0, 0, r, S, 0.55); fLine(g, [[0, -r], [0, r]], F_STEEL_D, 0.7); fShine(g, 0, 0, 0.065); break;
+      g.beginPath(); g.roundRect(-0.022, -r - 0.06, 0.044, 0.09, 0.012); g.fillStyle = S; g.fill(); fEdge(g, 0.55);
+      fDisc(g, 0, 0, r, S, 0.6); fLine(g, [[0, -r], [0, r]], F_STEEL_D, 0.8); fShine(g, 0, 0, 0.065); break;
     case "shishak":  // шишак: бармица, конус гранями к навершию, наносник
       fDisc(g, 0, 0.01, 0.132, F_MAIL, 0.45);
       g.beginPath(); g.rect(-0.014, -r - 0.03, 0.028, 0.045); g.fillStyle = S; g.fill(); fEdge(g, 0.5);
@@ -301,18 +311,19 @@ function fHead(g, k){
       fDisc(g, 0, 0, r, S, 0.55); g.beginPath(); g.arc(0, 0, r * 0.86, 0, 6.283); g.strokeStyle = F_BRASS; g.lineWidth = fLw(g, 1.0); g.stroke();
       rays(8, 0.03, r * 0.8, F_STEEL_D, 0.4); fDisc(g, 0, 0, 0.026, F_BRASS, 0.45); fShine(g, 0, 0, 0.06); break;
     case "great":    // топфхельм: плоский верх с ободом, спереди — тёмная щель, у некоторых — гребень цвета отряда
-      fDisc(g, 0, 0, 0.12, "#a1a6aa", 0.6); g.beginPath(); g.arc(0, 0, 0.086, 0, 6.283); fEdge(g, 0.45, "#737a7f");
-      g.beginPath(); g.arc(0, 0, 0.12, -Math.PI * 0.75, -Math.PI * 0.25); g.strokeStyle = F_INK; g.lineWidth = fLw(g, 1.3); g.stroke();
+      g.beginPath(); g.roundRect(-0.125, -0.13, 0.25, 0.26, 0.085); g.fillStyle = "#a1a6aa"; g.fill(); fEdge(g, 0.65);   // топфхельм сверху — скруглённая коробка, не круг
+      g.beginPath(); g.roundRect(-0.085, -0.09, 0.17, 0.18, 0.055); fEdge(g, 0.45, "#737a7f");
+      fLine(g, [[-0.07, -0.128], [0.07, -0.128]], F_INK, 1.5);
       if(k.crest){ g.beginPath(); g.ellipse(0, 0.01, 0.028, 0.1, 0, 0, 6.283); g.fillStyle = k.crest; g.fill(); fEdge(g, 0.5); }
       else fShine(g, 0, 0, 0.07); break;
     case "bascinet": // бацинет с «клювом» забрала вперёд
       fDisc(g, 0, 0.01, r, S, 0.55);
-      g.beginPath(); g.moveTo(-0.065, -0.065); g.quadraticCurveTo(-0.035, -0.17, 0, -0.195); g.quadraticCurveTo(0.035, -0.17, 0.065, -0.065); g.closePath();
+      g.beginPath(); g.moveTo(-0.075, -0.07); g.quadraticCurveTo(-0.04, -0.19, 0, -0.225); g.quadraticCurveTo(0.04, -0.19, 0.075, -0.07); g.closePath();
       g.fillStyle = F_STEEL_D; g.fill(); fEdge(g, 0.55);
       g.fillStyle = F_INK; for(const x of [-0.018, 0.018]){ g.beginPath(); g.arc(x, -0.13, 0.008, 0, 6.283); g.fill(); }
       fShine(g, 0, 0.01, 0.065); break;
     case "sallet":   // салад: купол, длинный хвост назад, гребень, щель спереди
-      g.beginPath(); g.moveTo(-r, 0); g.arc(0, 0, r, Math.PI, 0); g.quadraticCurveTo(r, 0.15, 0.045, 0.235); g.lineTo(-0.045, 0.235); g.quadraticCurveTo(-r, 0.15, -r, 0); g.closePath();
+      g.beginPath(); g.moveTo(-r, 0); g.arc(0, 0, r, Math.PI, 0); g.quadraticCurveTo(r, 0.16, 0.05, 0.255); g.lineTo(-0.05, 0.255); g.quadraticCurveTo(-r, 0.16, -r, 0); g.closePath();
       g.fillStyle = S; g.fill(); fEdge(g, 0.55); fLine(g, [[0, -r], [0, 0.2]], F_STEEL_D, 0.7);
       g.beginPath(); g.arc(0, 0, r, -Math.PI * 0.72, -Math.PI * 0.28); g.strokeStyle = F_INK; g.lineWidth = fLw(g, 1.1); g.stroke(); fShine(g, 0, 0, 0.065); break;
     case "barbute":  // барбют: глухой купол с гребнем, спереди — вырез буквой Т
@@ -333,7 +344,8 @@ function fHead(g, k){
       fDisc(g, 0, 0, 0.19, c, 0.6); rays(8, 0.04, 0.18, "#4a403a", 0.4); g.beginPath(); g.arc(0, 0, 0.12, 0, 6.283); fEdge(g, 0.4, "#4a403a");
       fDisc(g, 0, -0.085, 0.034, k.col, 0.45); fDisc(g, 0, 0, 0.018, F_BRASS, 0.35); break;
     case "morion":   // поля лодочкой спереди назад, гребень
-      g.beginPath(); g.ellipse(0, 0, 0.115, 0.185, 0, 0, 6.283); g.fillStyle = S; g.fill(); fEdge(g, 0.55);
+      g.beginPath(); g.moveTo(0, -0.215); g.quadraticCurveTo(0.14, -0.1, 0.125, 0); g.quadraticCurveTo(0.14, 0.1, 0, 0.215); g.quadraticCurveTo(-0.14, 0.1, -0.125, 0); g.quadraticCurveTo(-0.14, -0.1, 0, -0.215); g.closePath();   // морион: лодочка с острыми носами
+      g.fillStyle = S; g.fill(); fEdge(g, 0.6); fDisc(g, 0, 0, 0.085, shade(S, 0.08), 0.45);
       fLine(g, [[0, -0.175], [0, 0.175]], F_STEEL_D, 1.3); fShine(g, 0, 0, 0.07); break;
     default: fDisc(g, 0, 0, r, c, 0.55);
   }
@@ -540,7 +552,7 @@ const F_HBODY = [[-0.7, 0], [-0.64, 0.14], [-0.5, 0.226], [-0.22, 0.238], [0.1, 
 const F_HHEAD = [[-0.81, 0], [-0.785, 0.052], [-0.72, 0.088], [-0.6, 0.116], [-0.5, 0.138], [-0.42, 0.122], [-0.3, 0.126], [-0.1, 0.165], [0.06, 0.19], [0.12, 0]];
 const F_WHITE = "#efe9dd", F_TACK = "#4a3020";
 function fHLeg(g, k, sock){   // нога из-под туловища; на ходу выглядывает копытом вперёд
-  const p = () => { g.beginPath(); g.ellipse(0, 0, 0.058, 0.17, 0, 0, 6.283); };
+  const p = () => { g.beginPath(); g.ellipse(0, 0, 0.064, 0.17, 0, 0, 6.283); };
   p(); g.fillStyle = shade(k.coat, -0.22); g.fill();
   if(sock){ g.save(); p(); g.clip(); g.fillStyle = F_WHITE; g.fillRect(-1, -1, 2, 0.95); g.restore(); }
   p(); fEdge(g, 0.6);
@@ -553,7 +565,8 @@ function fHTail(g, k){   // от корня назад (+y): пучок шире
   g.fillStyle = h; g.fill(); fEdge(g, 0.6);
   if(fFine(g)){ g.beginPath(); for(const x of [-0.035, 0, 0.035]){ g.moveTo(x * 0.4, 0.06); g.quadraticCurveTo(x * 1.2, 0.3, x * 1.5, 0.5); } g.strokeStyle = shade(h, 0.25); g.lineWidth = fLw(g, 0.4); g.stroke(); }
 }
-function fHBody(g, k){
+function fHBody(g, k){ const b0 = fBold; fBold = 1.3; g.save(); g.scale(1.1, 1); try { fHBody0(g, k); } finally { g.restore(); fBold = b0; } }   // В21: конь шире (плотнее), линии жирнее
+function fHBody0(g, k){
   fSym(g, F_HBODY); g.fillStyle = k.coat; g.fill();
   if(fFine(g)){
     g.save(); fSym(g, F_HBODY); g.clip();
@@ -561,13 +574,13 @@ function fHBody(g, k){
     fLine(g, [[0, -0.52], [0, 0.88]], ln, 0.45);   // хребет
     g.beginPath();
     for(const s of [-1, 1]){ g.moveTo(s * 0.2, -0.6); g.quadraticCurveTo(s * 0.1, -0.48, s * 0.13, -0.28); g.moveTo(s * 0.23, 0.42); g.quadraticCurveTo(s * 0.1, 0.55, s * 0.14, 0.8); }   // лопатки, маклаки
-    g.strokeStyle = ln; g.lineWidth = fLw(g, 0.45); g.stroke();
-    fHatch(g, 0.08, -0.5); fHatch(g, -0.2, 0.75, 5, -1);
+    g.strokeStyle = ln; g.lineWidth = fLw(g, 0.55); g.stroke();
     g.restore();
   }
   fSym(g, F_HBODY); fEdge(g);
 }
-function fHHead(g, k){   // шея и голова: уши, чёлка, грива набок, глаза, ноздри, отметина, уздечка; у брони — сукно или ламелляр и налобник
+function fHHead(g, k){ const b0 = fBold; fBold = 1.3; g.save(); g.scale(1.1, 1); try { fHHead0(g, k); } finally { g.restore(); fBold = b0; } }
+function fHHead0(g, k){   // шея и голова: уши, чёлка, грива набок, глаза, ноздри, отметина, уздечка; у брони — сукно или ламелляр и налобник
   const armoured = k.bard === "full" || k.bard === "lamellar", h = fHair(k), path = () => fSym(g, F_HHEAD);
   path(); g.fillStyle = k.coat; g.fill();
   g.save(); path(); g.clip();
@@ -599,7 +612,8 @@ function fHHead(g, k){   // шея и голова: уши, чёлка, грив
   if(fFine(g)) for(const s of [-1, 1]) fDisc(g, s * 0.1, -0.69, 0.016, F_STEEL, 0.4);   // кольца удил
   if(armoured){ g.beginPath(); g.moveTo(-0.07, -0.43); g.lineTo(0.07, -0.43); g.lineTo(0.05, -0.72); g.lineTo(-0.05, -0.72); g.closePath(); g.fillStyle = F_STEEL; g.fill(); fEdge(g, 0.6); fShine(g, 0, -0.52, 0.04); }   // налобник
 }
-function fHCover(g, k){
+function fHCover(g, k){ const b0 = fBold; fBold = 1.3; g.save(); g.scale(1.1, 1); try { fHCover0(g, k); } finally { g.restore(); fBold = b0; } }
+function fHCover0(g, k){
   const armoured = k.bard === "full" || k.bard === "lamellar";
   if(armoured){   // попона до копыт с гербом и каймой — или ламелляр катафракта: по туловищу, чуть шире
     const P = F_HBODY.map(([y, w]) => [y, w * 1.13 + 0.01]), p = () => fSym(g, P);

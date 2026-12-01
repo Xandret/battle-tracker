@@ -31,8 +31,8 @@
     const add = (atlas, name, box, paint, res = 1, noShadow = false) => P.push({atlas, name, box, paint: noShadow ? g => withoutShadow(paint, g) : paint, res});   // res — доля разрешения атласа
     if(typeof fBody === "function"){
       // ── бойцы ──
-      for(const [key, k] of layouts()) add("men", "body/" + key, [-0.34, -0.18, 0.34, 0.15], g => fBody(g, k));
-      const HB = [-0.2, -0.27, 0.2, 0.26];
+      for(const [key, k] of layouts()) add("men", "body/" + key, [-0.4, -0.22, 0.4, 0.22], g => fBody(g, k));   // В21: корпус крупнее (с наплечниками-содэ)
+      const HB = [-0.22, -0.29, 0.22, 0.29];
       for(const h of ["hair", "cap", "hood", "turban"]) add("men", "head/" + h, HB, g => fHead(g, {helm: h, helmCol: WHITE, col: KEY}));
       F_HAIRS.fareast.forEach((c, i) => add("men", "head/hachimaki/" + i, HB, g => fHead(g, {helm: "hachimaki", helmCol: c, col: KEY})));
       for(const h of ["kettle", "capSteel", "nasal", "shishak", "pointed", "great", "bascinet", "sallet", "barbute", "morion"]) add("men", "head/" + h, HB, g => fHead(g, {helm: h, col: KEY}));
@@ -76,14 +76,14 @@
       add("men", "util/px", [-0.05, -0.05, 0.05, 0.05], g => { g.fillStyle = WHITE; g.fillRect(-0.05, -0.05, 0.1, 0.1); });
       add("men", "util/spark", [-0.16, -0.16, 0.16, 0.16], paintSpark);   // вспышка удара (В13)
       // ── кони: по масти — ноги (и в белом «чулке»), хвост, туловище, голова по отметине и броне; павший конь ──
-      const HH = [-0.21, -0.83, 0.21, 0.14];
+      const HH = [-0.24, -0.83, 0.24, 0.14];
       COATS.forEach((coat, ci) => {
         const base = {coat, col: KEY, c2: C2[0], bard: "none", mark: "none", tabard: "plain", socks: 0};
         const with_ = o => Object.assign({}, base, o);
-        add("horses", `hleg/${ci}`, [-0.07, -0.18, 0.07, 0.18], g => fHLeg(g, base, false));
-        add("horses", `hleg/${ci}/s`, [-0.07, -0.18, 0.07, 0.18], g => fHLeg(g, base, true));
+        add("horses", `hleg/${ci}`, [-0.08, -0.18, 0.08, 0.18], g => fHLeg(g, base, false));
+        add("horses", `hleg/${ci}/s`, [-0.08, -0.18, 0.08, 0.18], g => fHLeg(g, base, true));
         add("horses", `htail/${ci}`, [-0.1, -0.02, 0.1, 0.59], g => fHTail(g, base));
-        add("horses", `hbody/${ci}`, [-0.28, -0.72, 0.28, 0.98], g => fHBody(g, base));
+        add("horses", `hbody/${ci}`, [-0.32, -0.72, 0.32, 0.98], g => fHBody(g, base));
         for(const mark of ["none", "star", "blaze", "snip"]) add("horses", `hhead/${ci}/${mark}`, HH, g => fHHead(g, with_({mark})));
         C2.forEach((c2, i) => add("horses", `hhead/${ci}/full/${i}`, HH, g => fHHead(g, with_({bard: "full", c2}))));
         add("horses", `hhead/${ci}/lamellar`, HH, g => fHHead(g, with_({bard: "lamellar"})));
@@ -91,7 +91,7 @@
         for(const [bkey, o] of dh) add("dead", `deadhorse/${ci}/${bkey}`, [-0.52, -1.68, 0.98, 1.58], g => fDeadHorse(g, with_(o), false), 0.75);
       });
       // попона и седло поверх туловища
-      const HC = [-0.33, -0.8, 0.33, 1.1], hk = o => Object.assign({coat: COATS[0], col: KEY, c2: C2[0], bard: "none", tabard: "plain"}, o);
+      const HC = [-0.38, -0.8, 0.38, 1.1], hk = o => Object.assign({coat: COATS[0], col: KEY, c2: C2[0], bard: "none", tabard: "plain"}, o);
       add("horses", "hcover/none", HC, g => fHCover(g, hk({})));
       add("horses", "hcover/lamellar", HC, g => fHCover(g, hk({bard: "lamellar"})));
       C2.forEach((c2, i) => {
