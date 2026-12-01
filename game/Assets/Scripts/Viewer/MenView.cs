@@ -969,7 +969,17 @@ namespace Journal.Viewer
             if (walking && !m.Atk) { step = Mathf.Sin(m.Ph * 6.283f); rot += (m.Sp > 2.6f ? 0.11f : 0.07f) * step; }   // бегом плечи ходят сильнее
             else if (!m.Atk) { rot += 0.035f * Mathf.Sin(t * 0.9f + ph0 * 6.283f) + (engaged ? 0 : Glance(t, s)); ox = 0.02f * Mathf.Sin(t * 0.6f + ph0 * 9); }
             if (engaged && !m.Atk) oy = -0.03f - 0.03f * Mathf.Sin(t * 3 + ph0 * 6.283f);   // задние напирают
-            if (m.Mel && !m.Atk && !horse) { rot += 0.13f * Mathf.Sin(t * 2.3f + ph0 * 6.283f); ox += 0.03f * Mathf.Sin(t * 1.7f + ph0 * 4); }   // Р9: в схватке покачивается, ищет удар
+            // В21 (Алекс 01.12.2026): между ударами боец не стоит — переступает к противнику и от него, смещается вбок, корпус ходит;
+            // шаги неровные (две несоизмеримые частоты), у каждого свой такт
+            float idleStep = 0;
+            if (m.Mel && !m.Atk && !horse)
+            {
+                float a1 = t * 2.1f + ph0 * 6.283f, a2 = t * 1.3f + ph0 * 11;
+                rot += 0.13f * Mathf.Sin(t * 2.3f + ph0 * 6.283f) + 0.06f * Mathf.Sin(a2 * 1.7f);
+                ox += 0.03f * Mathf.Sin(t * 1.7f + ph0 * 4) + 0.045f * Mathf.Sin(a2);
+                oy += 0.06f * Mathf.Sin(a1) * (0.55f + 0.45f * Mathf.Sin(t * 0.47f + ph0 * 9));
+                idleStep = 0.45f * Mathf.Cos(a1) * (0.55f + 0.45f * Mathf.Sin(t * 0.47f + ph0 * 9)) + 0.2f * Mathf.Cos(a2);
+            }
             // в рукопашной по бойцам копьё и пику опускает тот, кто сам в схватке или бьёт; остальные держат древко вверх —
             // иначе в свалке оно торчит сквозь своих (как у образца: опущены только те ряды, что достают до врага)
             int rk = m.Rank; float lw = low; bool poleMel = unitMel && !horse && Thrust(kit.Base);
@@ -1095,7 +1105,7 @@ namespace Journal.Viewer
             bool guard = m.Brace > 0 && (!m.Atk || ap < 0.22f || ap > 0.66f);   // ждёт удара, сам сейчас не бьёт
             if (guard) oy += 0.05f * m.Brace;
             var Mm = bas.T(ox, oy - lean).R(rot);
-            float st = step != 0 ? step : m.Atk ? Mathf.Sin(ap * 6.283f) * 0.6f : 0;   // ноги: на ходу и в бою шагают
+            float st = step != 0 ? step : m.Atk ? Mathf.Sin(ap * 6.283f) * 0.6f : idleStep;   // ноги: на ходу и в бою шагают, между ударами переступают
             // щит: под стрелами — над головой; в рукопашной — вперёд, навстречу удару врага (прикрывается между своими ударами)
             bool raise = fireHere && !m.Atk && PSh != null && kit.ShieldShape != "buckler" && H(s, 13) < 0.85f;
             var Sh = PSh;
@@ -1104,6 +1114,11 @@ namespace Journal.Viewer
                 if (raise) Sh = new[] { -0.03f, -0.05f, -0.1f, 1, 0.9f };
                 else if (m.Parry >= 0 && !m.WPar) { float c = 1 - m.Parry / 0.35f; c = c * c; float push = Mathf.Sin(Mathf.Clamp01(m.Parry / 0.3f) * Mathf.PI); Sh = new[] { -0.07f + 0.07f * c, -0.3f - 0.22f * push, -0.1f + 0.4f * c, Sh[3] * 1.05f, Sh[4] }; }   // Р5: принял — толкает щитом от себя и возвращает   // Б2: принял удар
                 else if (m.Atk) { float c = Mathf.Max(0, Mathf.Sin((ap + 0.5f) * 6.283f)); Sh = new[] { Sh[0] + 0.04f + 0.05f * c, Sh[1] - 0.06f - 0.09f * c, Sh[2] + 0.15f + 0.2f * c, Sh[3], Sh[4] }; }
+                else if (m.Mel)
+                {
+                    float pr = Mathf.Max(0, Mathf.Sin(t * 0.9f + ph0 * 9)); pr = pr * pr; pr = pr * pr; pr = pr * pr;   // изредка — щит вперёд, прощупать
+                    Sh = new[] { Sh[0] + 0.035f * Mathf.Sin(t * 1.9f + ph0 * 7) + 0.05f * pr, Sh[1] - 0.05f - 0.04f * Mathf.Sin(t * 1.4f + ph0 * 5) - 0.13f * pr, Sh[2] + 0.2f * Mathf.Sin(t * 1.15f + ph0 * 8) + 0.25f * pr, Sh[3], Sh[4] };
+                }
                 if (guard && m.Parry < 0) Sh = Mix(Sh, new[] { -0.07f, -0.36f, -0.1f, Sh[3] * 1.05f, Sh[4] }, Ease(Mathf.Clamp01(m.Brace * 1.25f)));   // Р5: щит на месте за ~70 мс до касания   // щит — перед собой, навстречу удару
             }
             // оружие
@@ -1280,6 +1295,9 @@ namespace Journal.Viewer
             else (hr, hl, showL) = HandsOf(bw, W, raise ? RaiseSh : slung ? null : Sh, bowSt, xb);
             if (k.Back != null) B.Quad(men.Get(k.Back), Mm, Col(k.BackCol, team), dim);
             if (slung && k.ShieldFlat != null) B.Quad(men.Get(k.ShieldFlat), Mm.T(0, 0.15f).S(0.7f, 0.7f), Col(k.ShieldCol, team), dim);
+            // В21 (Алекс 01.12.2026): рук и кистей нет — оружие и щит у корпуса, как у образца; руки остаются только у стрелков
+            bool arms = bw == "bow" || wpn == "crossbow";
+            if (!arms) { hr = null; hl = null; }
             var arm = men.Get("arm"); var sleeve = Col(k.Sleeve, team);
             for (int side = 1; side >= -1; side -= 2)
             {
