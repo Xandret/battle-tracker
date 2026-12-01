@@ -322,6 +322,16 @@ namespace BattleCore
                         }
                     }
                     if (!double.IsNaN(man.PostX)) { hx = man.PostX; hy = man.PostY; }   // Г108: пост (поединок) — вместо места в строю
+                    // Г138 (Д9): заход сбоку — место бойца у бока врага, занятого его товарищем: под прямым углом к линии «враг — его противник»
+                    bool helping = false;
+                    {
+                        var hp = man.Help;
+                        if (hp != null && hp.Alive && hp.Foe != null && hp.Foe.Alive && !m.Fleeing && !retreating && double.IsNaN(man.PostX))
+                        {
+                            double fx = hp.Foe.X - hp.X, fy = hp.Foe.Y - hp.Y, fl = Math.Sqrt(fx * fx + fy * fy);
+                            if (fl > 1e-6) { hx = hp.X - fy / fl * man.HelpSide * man.HelpR; hy = hp.Y + fx / fl * man.HelpSide * man.HelpR; helping = true; }
+                        }
+                    }
                     // выпады (Г78): у кого свой противник (Б2) — к нему; передние бьющейся колонны без него — к врагу колонны.
                     // Отступающий (Г81) не выпадает: шаг к врагу — это упор в него, и отряд сам себя держал бы в схватке
                     var foe = man.Foe;
@@ -395,7 +405,7 @@ namespace BattleCore
                     // Г86: одним телом с колонной — замораживается там, где стоит (сдвиг от якоря в осях колонны), без прыжка на место;
                     // место догонит, когда оттает. Курс — по Г94, как у всех
                     bool atHome = far < MR.RigidSnapM && (F == null || MoveSim.Free(F, hx, hy));
-                    bool rigid = uRigid && atHome && !s.Fighting && !s.Wrap && !s.Morph && !arcMoves && !spot && !trailing && !s.Returning && !man.Reseat && !down && !waiting && !man.Thaw && !inForest && double.IsNaN(man.PostX)
+                    bool rigid = uRigid && atHome && !helping && !s.Fighting && !s.Wrap && !s.Morph && !arcMoves && !spot && !trailing && !s.Returning && !man.Reseat && !down && !waiting && !man.Thaw && !inForest && double.IsNaN(man.PostX)
                         // Г118: одним телом — только когда тело уже идёт со скоростью якоря и колонна не поворачивает: иначе тело разом
                         // принимало ход якоря (22 → 1 м/с за кадр), а при повороте колонны задние тела метались вбок со скоростью колонны × глубина
                         && JsMath.Hypot(man.Vx - s.AVx, man.Vy - s.AVy) <= MR.RigidSnapMps && (double.IsNaN(s.HdWas) || Math.Abs(MoveSim.AngleDiff(s.HdWas, s.Hd)) <= MR.RigidTurnDegPerSec * dt);

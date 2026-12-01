@@ -406,6 +406,13 @@ namespace BattleCore
             // шагнул под пики на свой удар, достают и задние — на вошедшего сходятся 3–4 пики. Пика бьёт только вперёд, не дальше
             // PikeConeDeg от курса строя. Натиск конницы — по-прежнему у остриёв (PikeTipM): правило Г90 не тронуто
             public bool PikeByLength = true; public double PikeConeDeg = 20;
+            // Г138, Д9 — заход сбоку (FlankHelp): пеший боец малого отряда (не больше FlankMaxMen бойцов; 0 — у всех), у которого нет
+            // своего противника, идёт к ближайшему (не дальше FlankSeekM) врагу, занятому боем с его товарищем, и встаёт сбоку от него —
+            // под прямым углом к линии «враг — его противник», на дистанции своего оружия; с каждого бока — по одному (FlankPerSide).
+            // Оттуда бьёт: враг смотрит на своего противника и ему не отвечает. Место сбоку должно быть свободно от других врагов
+            // (в сомкнутой линии сбоку стоит сосед — заходят только к крайним). Удар сбоку щитом не принять (FlankNoShield): доля
+            // «на щит» уходит как у бойца без щита. На потери не влияет — их по-прежнему даёт стол
+            public bool FlankHelp = true, FlankNoShield = true; public double FlankSeekM = 8; public int FlankMaxMen = 40, FlankPerSide = 1;
             public bool PairByWeapon = true; public double WeaponLenFoot = 0.9, WeaponLenPike = 4.2, WeaponLenHorse = 0.9, PairGapLenK = 0.7, StepInMaxMps = 4, StepBackMps = 2.5;
             public double PairReachM = 1.4;   // достаёт с шагом в удар: зазор PairGapM + шаг StepInM (вместо ReachM)
             public double PairGapM = 0.9, StepInM = 0.4, StepInSec = 0.25, StepBackSec = 0.75;   // прежние выпады по синусоиде (Г78, LungeAmpM) в парах выключены

@@ -242,6 +242,68 @@ namespace BattleCore
                 else sec[k].rear++;
                 if (Alive(x)) strikers.Add((x, man, y));   // бегущий не бьёт (Г70)
             }
+            // 4) Г138 (Д9): свободный боец малого отряда заходит сбоку к врагу, занятому его товарищем
+            if (!(MR.Pairs && MR.FlankHelp)) { for (int i = 0; i < c; i++) mgMan[i].Help = null; return; }
+            var taken = new HashSet<(Man, int)>();
+            bool HelpOk(Man man, Mover x, Man e) => e != null && e.Alive && e.DownLeft <= 0 && e.Foe != null && e.Foe != man && e.Foe.Alive && e.Foe.Foe == e
+                && JsMath.Hypot(e.X - man.X, e.Y - man.Y) <= MR.FlankSeekM * 1.5;
+            bool CanHelp(Man man, Mover x) => Alive(x) && !x.Fleeing && !BattleMap.IsHorse(x.P.U) && (MR.FlankMaxMen <= 0 || x.AliveMen <= MR.FlankMaxMen)
+                && man.DownLeft <= 0 && double.IsNaN(man.PostX) && !man.SpotOn && !man.Guard && man != x.CommanderMan;
+            for (int i = 0; i < c; i++)
+            {
+                var man = mgMan[i]; if (man.Help == null) continue;
+                // держится за своё место сбоку, пока враг занят другим; на самого бойца кто-то пошёл — бьётся с ним
+                if (!CanHelp(man, Movers[mgMover[i]]) || !HelpOk(man, Movers[mgMover[i]], man.Help) || man.Foe != null && man.Foe.Foe == man || !taken.Add((man.Help, man.HelpSide))) man.Help = null;
+            }
+            int ringH = (int)Math.Ceiling(MR.FlankSeekM / cell);
+            for (int i = 0; i < c; i++)
+            {
+                var man = mgMan[i]; int xi = mgMover[i]; var x = Movers[xi];
+                if (man.Help != null || man.Foe != null && man.Foe.Alive && man.Foe.Foe == man || !CanHelp(man, x)) continue;   // свободен: противника нет или он занят другим
+                int cx = (int)Math.Floor(man.X / cell), cy = (int)Math.Floor(man.Y / cell);
+                Man bestE = null; int bestSide = 0; double bestD = MR.FlankSeekM, bestR = 0;
+                for (int gy = cy - ringH; gy <= cy + ringH; gy++)
+                    for (int gx = cx - ringH; gx <= cx + ringH; gx++)
+                    {
+                        if (!mgHead.TryGetValue(CellKey(gx, gy), out int j)) continue;
+                        for (; j >= 0; j = mgNext[j])
+                        {
+                            int yj = mgMover[j]; var e = mgMan[j];
+                            if (!near[xi, yj] || !HelpOk(man, x, e) || Math.Abs(e.Z - man.Z) > stepM) continue;
+                            double fx = e.Foe.X - e.X, fy = e.Foe.Y - e.Y, fl = Math.Sqrt(fx * fx + fy * fy); if (fl < 1e-6) continue;
+                            double px = -fy / fl, py = fx / fl;   // вбок от линии «враг — его противник»
+                            int side = (man.X - e.X) * px + (man.Y - e.Y) * py >= 0 ? 1 : -1;
+                            double rr = rad[xi] + half[xi] + rad[yj] + half[yj] + Math.Max(x.PairGap, Movers[yj].PairGap);
+                            for (int q = 0; q < 2; q++, side = -side)
+                            {
+                                if (MR.FlankPerSide > 0 && taken.Contains((e, side))) continue;
+                                double sx = e.X + px * side * rr, sy = e.Y + py * side * rr, d = JsMath.Hypot(sx - man.X, sy - man.Y);
+                                if (d >= bestD || WallBetween(man.X, man.Y, sx, sy) || !SpotFree(sx, sy, yj, e, rad[yj] + half[yj] + rad[xi] + half[xi], cell)) continue;
+                                bestD = d; bestE = e; bestSide = side; bestR = rr;
+                            }
+                        }
+                    }
+                if (bestE == null) continue;
+                man.Help = bestE; man.HelpSide = bestSide; man.HelpR = bestR; taken.Add((bestE, bestSide));
+            }
+        }
+        // Д9: у точки сбоку от врага e нет других бойцов его стороны ближе r (в сомкнутой линии там стоит сосед)
+        bool SpotFree(double sx, double sy, int yj, Man e, double r, double cell)
+        {
+            int cx = (int)Math.Floor(sx / cell), cy = (int)Math.Floor(sy / cell), ring = (int)Math.Ceiling(r / cell);
+            for (int gy = cy - ring; gy <= cy + ring; gy++)
+                for (int gx = cx - ring; gx <= cx + ring; gx++)
+                {
+                    if (!mgHead.TryGetValue(CellKey(gx, gy), out int j)) continue;
+                    for (; j >= 0; j = mgNext[j])
+                    {
+                        var o = mgMan[j];
+                        if (o == e || !o.Alive || Enemies(Movers[mgMover[j]].P.U, Movers[yj].P.U)) continue;
+                        double dx = o.X - sx, dy = o.Y - sy;
+                        if (dx * dx + dy * dy < r * r) return false;
+                    }
+                }
+            return true;
         }
         // Г127 (отзыв Алекса 13.10.2026: «бойцы стоят по обе стороны каменной стены и бьются через неё»): между бойцами — клетка стены,
         // башни, частокола, закрытых ворот или дома (кроме клеток, где стоят сами: гарнизон на стене бьёт как прежде) — не достать
@@ -447,7 +509,7 @@ namespace BattleCore
                 else
                 {
                     // без потерь: на щит, отбит оружием, на доспех, мимо; у цели без щита «на щит» не бывает
-                    bool shD = Soldiers.HasShield((MoverOfMan(d, dm) ?? dm).P.U, R);
+                    bool shD = Soldiers.HasShield((MoverOfMan(d, dm) ?? dm).P.U, R) && !(MR.FlankNoShield && a.Help == d);   // Д9: удар сбоку щитом не принять
                     double sh = shD ? MR.ShieldShare : 0, wp = MR.WeaponShare + (shD ? 0 : MR.ShieldShare * MR.NoShieldToWeapon);
                     a.StOut = (byte)(ho < sh ? 2 : ho < sh + wp ? 3 : ho < sh + wp + MR.ArmorShare ? 4 : 1);
                 }
