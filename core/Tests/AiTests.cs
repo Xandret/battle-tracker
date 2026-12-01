@@ -208,6 +208,71 @@ static class AiTests
                 True(x0 - x1 < 40 && FightOf(bt2, d2, x2) != null, $"{kind}: уехал из рубки к дальней цели: середина x {x0:0} → {x1:0}");
             }
         });
+
+        yield return ("Г138 «к бою»: линия пехоты в 125 м доворачивает на 90° к врагу в 130 м быстрее 45 с и вокруг середины (центр на месте); враг дальше 150 м — как на учении, дольше 100 с", () =>
+        {
+            double[] sec = new double[2], moved = new double[2];
+            for (int c = 0; c < 2; c++)
+            {
+                var bt = New(91);
+                var a = bt.Add(U("infantry", 1, "Пехота", 1000, 1), 400, 500, 0);
+                var e = bt.Add(U("infantry", 2, "Враг", 1000, 2), c == 0 ? 600 : 680, 500, 270);
+                bt.Order(e, new MoveOrder { Kind = OrderKind.Hold });
+                bt.Order(a, new MoveOrder { X = 400, Y = 500, Facing = 90 });
+                int steps = 0;
+                for (int t = 0; t < 3 && Deg90(a) > 0.5; t++) bt.Turn(tt => { if (Deg90(a) > 0.5) steps++; });
+                sec[c] = steps * R.Move.Dt; moved[c] = JsMath.Hypot(a.P.X - 400, a.P.Y - 500);
+                True(Deg90(a) <= 0.5, $"случай {c}: не довернул, курс {a.P.Facing:0}");
+            }
+            True(sec[0] < 45 && moved[0] < 3, $"враг рядом: довернул за {sec[0]:0} с, центр ушёл на {moved[0]:0.0} м");
+            True(sec[1] > 100, $"враг далеко: довернул за {sec[1]:0} с — быстрее, чем на учении");
+        });
+
+        yield return ("Г138 ИИ, цель по времени: пехота наступает на врага в 140 м перед фронтом; другой враг стоит в 90 м сбоку под прямым углом — идёт на цель (до врага сбоку дольше: доворот линии); без правила (Ai.TurnAware) бросала цель; враг сбоку, что сам идёт на отряд, — бьёт его", () =>
+        {
+            for (int c = 0; c < 3; c++)
+            {
+                bool was = R.Ai.TurnAware;
+                try
+                {
+                    R.Ai.TurnAware = c != 1;
+                    var bt = New(92);
+                    var a = bt.Add(U("infantry", 1, "Пехота", 1000, 1), 500, 600, 0);
+                    var tg = bt.Add(U("infantry", 2, "Цель", 1000, 2), 500, 450, 180);
+                    var sd = bt.Add(U("infantry", 3, "Сбоку", 1000, 2), 660, 600, 270);
+                    bt.Order(tg, new MoveOrder { Kind = OrderKind.Hold });
+                    bt.Order(sd, c == 2 ? Attack(1) : new MoveOrder { Kind = OrderKind.Hold });
+                    bt.Assign(a, AiKind.Advance, 2);
+                    var said = bt.AiOrders();
+                    int want = c == 0 ? 2 : 3;
+                    True(a.Order != null && a.Order.Kind == OrderKind.Attack && a.Order.TargetId == want, $"случай {c}: приказ {a.Order?.Kind} на {a.Order?.TargetId}, ждали {want}: {string.Join(" | ", said)}");
+                }
+                finally { R.Ai.TurnAware = was; }
+            }
+        });
+
+        yield return ("показ (В21, полигон анимаций): Men.ShowLossK 0,05 — пехота 80 на 80 за ход теряет в разы меньше, чем при 1; удары бойцов идут (замахи есть)", () =>
+        {
+            double[] lost = new double[2]; int swings = 0;
+            for (int c = 0; c < 2; c++)
+            {
+                double was = R.Men.ShowLossK;
+                try
+                {
+                    R.Men.ShowLossK = c == 0 ? 1 : 0.05;
+                    var bt = New(93, 400, 400);
+                    var a = bt.Add(U("infantry", 1, "Синие", 80, 1), 200, 215, 0);
+                    var b = bt.Add(U("infantry", 2, "Красные", 80, 2), 200, 185, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                    bt.Turn(tt => { if (c == 1) swings += a.Men.Count(x => x.Alive && !double.IsNaN(x.StT0)); });
+                    lost[c] = 160 - a.P.U.Soldiers - b.P.U.Soldiers;
+                }
+                finally { R.Men.ShowLossK = was; }
+            }
+            True(lost[0] >= 20 && lost[1] <= lost[0] / 4 && lost[1] < 12, $"потери за ход: при 1 — {lost[0]:0}, при 0,05 — {lost[1]:0}");
+            True(swings > 50, $"замахов (бойцо-шагов) при замедленных потерях: {swings}");
+        });
     }
+    static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));
     static AiKind TaskOfKind(this Mover m, Battle bt) => bt.TaskOf(m).Kind;
 }

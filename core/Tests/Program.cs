@@ -475,6 +475,12 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("RSFIGHT") != null) Rules.Base.Men.ReseatInFight = Environment.GetEnvironmentVariable("RSFIGHT") == "1";
     if (Environment.GetEnvironmentVariable("CHORSE") != null) Rules.Base.Men.CascadeHorse = Environment.GetEnvironmentVariable("CHORSE") == "1";
     if (Environment.GetEnvironmentVariable("PAIRS") != null) Rules.Base.Men.Pairs = Environment.GetEnvironmentVariable("PAIRS") == "1";
+    if (Environment.GetEnvironmentVariable("HURRY") != null) Rules.Base.Move.HurryWheel = Environment.GetEnvironmentVariable("HURRY") == "1";
+    if (Environment.GetEnvironmentVariable("DVIA") == "0") Rules.Base.Move.DeployViaMinM = 0;
+    if (Environment.GetEnvironmentVariable("DVDEG") != null) Rules.Base.Move.DeployViaMaxDeg = double.Parse(Environment.GetEnvironmentVariable("DVDEG"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("DVMIN") != null) Rules.Base.Move.DeployViaMinM = double.Parse(Environment.GetEnvironmentVariable("DVMIN"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
+    if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";
     if (Environment.GetEnvironmentVariable("PGAP") != null) Rules.Base.Men.PairGapM = double.Parse(Environment.GetEnvironmentVariable("PGAP"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("LUNGE") != null) Rules.Base.Men.StepInM = double.Parse(Environment.GetEnvironmentVariable("LUNGE"), System.Globalization.CultureInfo.InvariantCulture);

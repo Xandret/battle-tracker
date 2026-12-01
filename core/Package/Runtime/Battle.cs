@@ -462,6 +462,16 @@ namespace BattleCore
             double side = ly < 0 ? -1 : 1, d = t.P.Fp.Depth / 2 + m.P.Fp.Depth / 2 + Math.Min(M.DeployM, Math.Max(M.DeployMinM, gap - 1));
             t.P.ToWorld(0, side * d, out var px, out var py);
             px = Math.Max(1, Math.Min(Geo.W - 1, px)); py = Math.Max(1, Math.Min(Geo.H - 1, py));
+            // Г138: атакующий уже ближе DeployM — точка разворота оказывалась у него под ногами (в gap − 1 от строя цели, то есть в шаге
+            // впереди), а чуть в стороне от оси цели — сбоку от него: первый отрезок пути смотрел куда попало, и линия перед самой сшибкой
+            // отворачивала от врага (учебное поле: «Пехота Дарлтонов» 139° → 99° при враге на 127°). Точка ближе DeployViaMinM или дальше
+            // DeployViaMaxDeg в сторону от прямой на цель — не нужна: прямо на цель
+            if (M.DeployViaMinM > 0 && !t.Garrisoned)   // цель на стене (Г104): её центр за стеной, идти можно только в точку перед ней
+            {
+                double vx = px - m.P.X, vy = py - m.P.Y;
+                if (JsMath.Hypot(vx, vy) < M.DeployViaMinM) return null;
+                if (Math.Abs(MoveSim.AngleDiff(MoveSim.HeadingOf(vx, vy), MoveSim.HeadingOf(t.P.X - m.P.X, t.P.Y - m.P.Y))) > M.DeployViaMaxDeg) return null;
+            }
             return (px, py);
         }
         // Логика целей (Алекс 13.10.2026, разбор «ход 5»: цель разбита — десять отрядов конницы «дошли» и стояли рядом с живыми врагами):
@@ -535,6 +545,26 @@ namespace BattleCore
             if (MenMode) foreach (var m in Movers) if (OnField(m) && !m.Fleeing) PickCommander(m);   // Г121: полководец и свита — состав раз в ход 80+
             stepK = 0;
         }
+        // Г138: «к бою» — видимый враг ближе Move.HurryWheelNearM, а отряд ещё не бьётся: поворот быстрый (MoveSim.WheelRate)
+        void HurryCheck()
+        {
+            var M = R.Move;
+            foreach (var m in Movers)
+            {
+                // уже «к бою» — держится, пока враг не дальше ещё на полфронта: сам поворот линии отодвигает её край от врага
+                double near = M.HurryWheelNearM + (m.Hurry ? m.P.Fp.Front / 2 : 0);
+                m.Hurry = false;
+                if (!M.HurryWheel || !MenMode || !OnField(m) || m.Fleeing || m.InMelee) continue;
+                if ((BattleMap.IsHorse(m.P.U) ? M.HurryWheelHorseMps : M.HurryWheelFootMps) <= 0) continue;   // 0 — этому роду быстрый поворот выключен
+                int f = FactionOf(m); double reach = near + m.P.Fp.Front / 2 + m.P.Fp.Depth / 2;
+                foreach (var e in Movers)
+                {
+                    if (e == m || !OnField(e) || e.Fleeing || !Enemies(m.P.U, e.P.U)) continue;
+                    if (JsMath.Hypot(e.P.X - m.P.X, e.P.Y - m.P.Y) > reach + e.P.Fp.Front / 2 + e.P.Fp.Depth / 2) continue;
+                    if (Sees(f, e) && Gap(m, e) <= near) { m.Hurry = true; break; }
+                }
+            }
+        }
         // Один шаг Dt; false — ход кончился (шагов больше нет)
         public bool Step(Action<double> frame = null)
         {
@@ -569,6 +599,7 @@ namespace BattleCore
                     else m.ReshapeFrom = m.Steps;
                 }
             foreach (var m in Movers) if (m.Fleeing) EdgeCheck(m, t + dt);
+            if (k % contactEvery == 0) HurryCheck();
             if (k % contactEvery == 0) { Contacts(t); Prof.Add(1, ref pb); Envelop(); TryRally(t); foreach (var m in Movers) if (m.Fleeing) OwnFleeCourses(m); }
             Prof.Add(2, ref pb);
             Strike(t, dt);
@@ -882,6 +913,7 @@ namespace BattleCore
                         if (sa.Rear > 0) { CL?.Add($"Тыл — доля {Js.Num(Js.Round(sa.Rear * 100))} %:"); dmg += sa.Rear * Combat.StrikeDamage(w.Att.P.U, w.Def.P.U, At, Df, opts, CL, Ctx, w.Charge, 1, "", "rear", mod, roll); }
                     }
                     if (w.Def.Disordered) { dmg *= R.Move.DisorderDmgK; CL?.Add($"Строй «{w.Def.P.U.Name}» в беспорядке: ×{Js.Num(R.Move.DisorderDmgK)}"); }   // Г111 п.2: строй в беспорядке (свои прошли сквозь) — удар по нему опаснее (черновик ГМу)
+                    if (R.Men.ShowLossK != 1) { dmg *= R.Men.ShowLossK; CL?.Add($"Потери замедлены для показа: ×{Js.Num(R.Men.ShowLossK)}"); }   // полигон анимаций (В21): в игре и тестах — 1
                     if (CL != null)
                     {
                         CL.Add($"Урон окна: {Js.Num(Js.R1(Math.Max(0, dmg)))} — раскладывается по шагам окна ({Js.Num(Js.R1(w.T0 - Clock))}…{Js.Num(Js.R1(w.T1 - Clock))} с) по мере касания");

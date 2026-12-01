@@ -155,6 +155,7 @@ namespace BattleCore
         public double OutOfMeleeSince = double.NaN;   // Г138: с какого времени отряд вне схватки (копья конницы возвращаются)
         public double DebtSince = double.NaN;   // Г138: с какого времени долг стола ждёт ударов (Men.PairDebtSec)
         public bool TrimFlip;   // Г144: с какого края убрана последняя нечётная колонна
+        public bool Hurry;   // Г138: враг ближе Move.HurryWheelNearM и отряд не в схватке — поворачивает быстро (Battle ставит раз в полсекунды)
         public double WrapAdmitT = double.NegativeInfinity;   // Г144: когда в охват ушла последняя пара колонн (часы боя)
         public bool Gallop;                      // Г126: последний разбег натиска — отряд идёт галопом (ставит Step)
         public bool ChargeReady;                 // Г90: натиск готов (ставит бой) — кони с разбега пешему врагу не уступают
@@ -215,6 +216,8 @@ namespace BattleCore
             double march = BattleMap.UnitSpeed(m.P.U, r) / r.Move.TurnSec;
             double maxDeg = BattleMap.IsHorse(m.P.U) ? r.Move.WheelMaxDegPerSecHorse : r.Move.WheelMaxDegPerSec;
             // вокруг фланга — плечо вдвое длиннее (весь фронт), фланг идёт с той же скоростью: градусов вдвое меньше
+            // Г138: враг рядом, а отряд ещё не в схватке — «к бою»: поворот вокруг середины строя, фланги бегом (HurryWheelFootMps)
+            if (m.Hurry) return Math.Min(maxDeg, (BattleMap.IsHorse(m.P.U) ? r.Move.HurryWheelHorseMps : r.Move.HurryWheelFootMps) / Math.Max(0.5, m.P.Fp.Front / 2) * 180 / Math.PI);
             double arm = r.Move.WheelPivotFlank ? Math.Max(0.5, m.P.Fp.Front) : Math.Max(0.5, m.P.Fp.Front / 2);
             return Math.Min(maxDeg, r.Move.WheelK * march / arm * 180 / Math.PI);
         }
@@ -506,7 +509,7 @@ namespace BattleCore
             {
                 double step = Math.Sign(diff) * Math.Min(Math.Abs(diff), WheelRate(m, r) * dt);
                 omega = Math.Abs(step) * Math.PI / 180 / dt;
-                if (M.WheelPivotFlank && wheel)
+                if (M.WheelPivotFlank && wheel && !m.Hurry)
                 {
                     // Г111 п.3: заход вокруг ближнего фланга — фланг со стороны поворота стоит, центр идёт по дуге вокруг него
                     double h = P.Facing * Math.PI / 180, px = P.X + Math.Sign(diff) * Math.Cos(h) * P.Fp.Front / 2, py = P.Y + Math.Sign(diff) * Math.Sin(h) * P.Fp.Front / 2;
