@@ -213,7 +213,7 @@ namespace Journal.Viewer
             float wheel = mouse.scroll.ReadValue().y;
             if (Mathf.Abs(wheel) < 0.01f || !InScreen(mp) || OverUI(mp)) return;
             Vector3 before = cam.ScreenToWorldPoint(mp);
-            cam.orthographicSize = Mathf.Clamp(cam.orthographicSize * Mathf.Pow(0.85f, Mathf.Sign(wheel)), 3f, 4000f);
+            cam.orthographicSize = Mathf.Clamp(cam.orthographicSize * Mathf.Pow(0.85f, Mathf.Sign(wheel)), 1.5f, 4000f);
             Vector3 after = cam.ScreenToWorldPoint(mp);
             cam.transform.position += before - after;
         }
@@ -255,7 +255,7 @@ namespace Journal.Viewer
             Init();
             var (fw, fh) = FreeSize();
             float hw = Mathf.Max(1, x1 - x0) / 2, hh = Mathf.Max(1, y1 - y0) / 2;
-            cam.orthographicSize = Mathf.Clamp(Mathf.Max(hh * Screen.height / fh, hw * Screen.height / fw) * 1.06f, 3f, 4000f);
+            cam.orthographicSize = Mathf.Clamp(Mathf.Max(hh * Screen.height / fh, hw * Screen.height / fw) * 1.06f, 1.5f, 4000f);
             Focus((x0 + x1) / 2, (y0 + y1) / 2);
         }
         // точку карты — в середину свободной части экрана, приближение прежнее
@@ -506,6 +506,7 @@ namespace Journal.Viewer
         static readonly string[] StyleCycle = { null, "west", "north", "east", "south", "fareast" };
         static readonly string[] StyleNames = { "как в данных", "западный", "северный", "восточный", "южный", "дальневосточный" };
         int styleIdx; float styleToast, blocksToast;
+        public void NextStyle() => CycleStyle();   // полигон (В21): кнопка «Стиль снаряжения»
         void CycleStyle() { styleIdx = (styleIdx + 1) % StyleCycle.Length; MenView.ForceStyle = StyleCycle[styleIdx]; menView?.Restyle(); styleToast = Time.unscaledTime + 2.5f; }
 
         void OnGUI()

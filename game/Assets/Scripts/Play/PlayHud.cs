@@ -31,6 +31,7 @@ namespace Journal.Play
         LineupPanel lineup;                 // состав битвы из сохранения трекера (Г98)
         MainMenu mainMenu; SettingsPanel settings; ArmyBattlePanel armyBattle;
         GmJournal journal; SurrenderDialog surrender; ReviewDialog review;   // журнал ГМа и капитуляция (Алекс 13.10)
+        Polygon polygon;                    // полигон анимаций (В21)
         MapEditor mapEditor;                // редактор карт (Г102)   // главное меню, настройки, бой своими армиями
         VisualElement overTable; object overBuilt;   // итог битвы «кто сколько потерял» — строится раз на конец битвы
         ArmyEditor armies;                                      // редактор армий (Г93, шаг 1)
@@ -89,7 +90,8 @@ namespace Journal.Play
             settings = new SettingsPanel(hud, () => { if (!mapEditor.Visible) ShowMain(); });   // из меню редактора карт — назад в редактор
             settings.Changed += ApplySettings;
             mapEditor = new MapEditor(hud, pc, FindAnyObjectByType<Journal.Viewer.BattleViewer>());
-            mainMenu = new MainMenu(hud, () => { }, ShowMenu, () => armies.Show(), () => mapEditor.Show(), settings.Show, Quit, () => pc.LeaveBattle(), () => surrender.Show(), () => review.Show());
+            mainMenu = new MainMenu(hud, () => { }, ShowMenu, () => armies.Show(), () => mapEditor.Show(), settings.Show, Quit, () => pc.LeaveBattle(), () => surrender.Show(), () => review.Show(), () => polygon.Show());
+            polygon = new Polygon(hud, pc, FindAnyObjectByType<Journal.Viewer.BattleViewer>()); polygon.Closed += ShowMain;
             journal = new GmJournal(hud, pc, () => review.Show()); surrender = new SurrenderDialog(hud, pc); review = new ReviewDialog(hud, pc);
             mapEditor.Closed += ShowMain;
             mapEditor.Settings = settings;   // «Настройки» в меню редактора (Алекс 11.10)
@@ -420,10 +422,12 @@ namespace Journal.Play
         {
             if (pc?.Session == null || turnNumber == null) return;
             pc.Blocked = !menu.ClassListContains("hidden") || journal.Visible || surrender.Visible || review.Visible || armies.Visible || lineup.Visible || mainMenu.Visible || settings.Visible || armyBattle.Visible || mapEditor.Visible;
-            mapEditor.Tick();
-            hud.EnableInClassList("is-bare", !pc.Chosen || mapEditor.Visible);   // поле-заставка за главным меню — без панелей битвы
-            pc.DemoHold = mapEditor.Visible || armies.Visible;   // в редакторах заставка не водит камеру
-            tags.style.display = GameSettings.Tags && pc.Chosen && !mapEditor.Visible ? DisplayStyle.Flex : DisplayStyle.None;   // и без табличек отрядов
+            mapEditor.Tick(); polygon.Tick();
+            if (polygon.Visible) pc.Blocked = true;
+            pc.ViewerHeld = polygon.Visible;
+            hud.EnableInClassList("is-bare", !pc.Chosen || mapEditor.Visible || polygon.Visible);   // поле-заставка за главным меню — без панелей битвы
+            pc.DemoHold = mapEditor.Visible || armies.Visible || polygon.Visible;   // в редакторах заставка не водит камеру
+            tags.style.display = GameSettings.Tags && pc.Chosen && !mapEditor.Visible && !polygon.Visible ? DisplayStyle.Flex : DisplayStyle.None;   // и без табличек отрядов
             // музыка — в меню и пока битва не выбрана; бой под ней тише
             if (music != null) { music.Want = mainMenu.Visible || !pc.Chosen || !menu.ClassListContains("hidden") || lineup.Visible || armyBattle.Visible; Journal.Viewer.BattleAudio.Duck = music.Want ? 0.35f : 1; }
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -442,7 +446,7 @@ namespace Journal.Play
             if (kb != null && kb.escapeKey.wasPressedThisFrame && typing) { focused.Blur(); escHandled = true; }   // Esc в поле — выйти из поля
             if (kb != null && kb.escapeKey.wasPressedThisFrame && pc.Blocked && !escHandled) Back();
             escHandled = false;
-            if (viewer != null) viewer.InputBlocked = pc.Blocked && !(mapEditor.Visible && !mapEditor.Typing && !settings.Visible);   // в редакторе карт камера своя   // набор текста в окнах не двигает камеру
+            if (viewer != null) viewer.InputBlocked = pc.Blocked && !(mapEditor.Visible && !mapEditor.Typing && !settings.Visible) && !polygon.Visible;   // в редакторе карт камера своя   // набор текста в окнах не двигает камеру
             var s = pc.Session; var bt = pc.Battle;
             if (shownGame != pc.Game)   // новая битва: таблички, вкладки, карточки, журнал — заново; кадр — когда низ устоится
             {

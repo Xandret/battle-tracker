@@ -14,7 +14,7 @@ namespace Journal.Play
         public bool Visible => !root.ClassListContains("hidden");
         public bool CanContinue { get; private set; }
 
-        public MainMenu(VisualElement parent, Action onContinue, Action onNew, Action onArmies, Action onMaps, Action onSettings, Action onExit, Action onToMain, Action onSurrender, Action onReview)
+        public MainMenu(VisualElement parent, Action onContinue, Action onNew, Action onArmies, Action onMaps, Action onSettings, Action onExit, Action onToMain, Action onSurrender, Action onReview, Action onPolygon = null)
         {
             root = new VisualElement(); root.AddToClassList("main-menu"); root.AddToClassList("hidden"); parent.Add(root);
             // заставка (Алекс 10.10.2026): за меню идёт бой сам по себе, по краям экрана — затемнение
@@ -35,6 +35,7 @@ namespace Journal.Play
             B("Новая битва", () => { Hide(); onNew(); });
             B("Армии", () => { Hide(); onArmies(); });
             B("Редактор карт", () => { Hide(); onMaps(); });
+            if (onPolygon != null) B("Полигон", () => { Hide(); onPolygon(); });   // В21: полигон анимаций
             B("Настройки", () => { Hide(); onSettings(); });
             // в бою — не «Выход» из игры, а «Выйти в главное меню» (Алекс 13.10); битва не сохранится — по второму нажатию
             reviewButton = B("Бой для разбора…", () => { Hide(); onReview(); }, "is-quiet");   // Алекс 14.10: файл боя для чата движка

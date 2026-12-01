@@ -964,7 +964,7 @@ namespace Journal.Play
             ShowTime = TurnStartTime = ts.Show; Phase = PlayPhase.Orders;
             gmUndo.Clear();   // правки до отката — к другому бою
             GmLog.Add($"откат к началу хода {ts.Turn}");
-            if (viewer != null) viewer.T = ShowTime;
+            if (viewer != null && !ViewerHeld) viewer.T = ShowTime;
             RefreshPreviews();
             Say($"Ход {ts.Turn} откатан — отдайте приказы заново"); Changed?.Invoke();
         }
@@ -1029,7 +1029,7 @@ namespace Journal.Play
             if (Phase == PlayPhase.Showing) AdvanceTurn();
             else if (Phase == PlayPhase.Orders) { DrainPreviews(); FlushAdvice(); }
             HandleInput();
-            if (viewer != null) viewer.T = ShowTime;
+            if (viewer != null && !ViewerHeld) viewer.T = ShowTime;
         }
 
         // Счёт идёт впереди показа на ~0,6 с, не дольше 12 мс за кадр; показ не обгоняет досчитанное (Г43)
@@ -1065,6 +1065,8 @@ namespace Journal.Play
                 finally { computeDone = true; }
             });
         }
+        public bool ViewerHeld { get; set; }   // смотрелку занял полигон (В21): время показа ей не ставим
+        public bool ComputeBusy => computeTask != null && !computeTask.IsCompleted;   // ход ещё считается в фоне (полигон ждёт: два боя разом движок не считает)
         public void StopCompute() { computeCancel = true; try { computeTask?.Wait(2000); } catch { } }
 
         void AdvanceTurn()

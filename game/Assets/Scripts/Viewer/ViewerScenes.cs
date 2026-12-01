@@ -54,8 +54,65 @@ namespace Journal.Viewer
         }
     }
 
+    // станция полигона (В21): подпись, середина и полуразмер кадра (м); Missing — чего не хватает, чтобы станция заработала
+    // (в списке она серая, бойцов на ней нет); Staged — постановка, а не бой на движке
+    public sealed class PolygonStation { public string Name, Missing; public float X, Y, R; public bool Staged; }
+
     public static class ViewerScenes
     {
+        // ── полигон анимаций (В21, Алекс 01.12.2026): станции — маленькие настоящие бои, сеткой 5 × 4 через 90 × 80 м ──
+        // a, b — шаблоны сторон и сколько бойцов; gap — просвет между ними; r — полуширина кадра станции; кто атакует и кто идёт натиском
+        static readonly (string name, string a, int na, string b, int nb, double gap, double r, bool aAtk, bool bAtk, bool aCh, bool bCh, string missing, bool staged)[] PolyDefs =
+        {
+            ("Двое: меч и щит", "infantry", 2, "infantry", 2, 5, 2.5, true, true, false, false, null, false),
+            ("Пятеро на пятеро", "infantry", 5, "infantry", 5, 6, 3.5, true, true, false, false, null, false),
+            ("Гвардия: десять на десять", "guard", 10, "guard", 10, 6, 4.5, true, true, false, false, null, false),
+            ("Гвардия против ополчения", "guard", 20, "militia", 40, 8, 5, true, true, false, false, null, false),
+            ("Пехота: шестьдесят на шестьдесят", "infantry", 60, "infantry", 60, 10, 6, true, true, false, false, null, false),
+            ("Стена пик против пехоты", "pikemen", 80, "infantry", 80, 30, 7, false, true, false, false, null, false),
+            ("Потери: раненые и убитые", "militia", 400, "guard", 300, 12, 7, true, true, false, false, null, false),
+            ("Командир и свита", "infantry", 200, "infantry", 200, 40, 8, true, true, false, false, null, false),
+            ("Натиск конницы на пехоту", "knights", 30, "infantry", 80, 100, 9, true, false, true, false, null, false),
+            ("Копьё ломается — меч", "knights", 6, "infantry", 20, 80, 6, true, false, true, false, null, false),
+            ("Конница против конницы", "knights", 30, "knights", 30, 100, 9, true, true, true, true, null, false),
+            ("Бегство и брошенное оружие", "militia", 200, "knights", 100, 90, 14, false, true, false, true, null, false),
+            ("Лучники: залп и щиты над головой", "archers", 60, "infantry", 80, 80, 50, true, false, false, false, null, false),
+            ("Арбалет: выстрел и взвод", "crossbowmen", 40, "militia", 80, 70, 44, true, false, false, false, null, false),
+            ("Булава сверху по щиту", null, 0, null, 0, 8, 6, false, false, false, false, "нужен выбор оружия бойцу (шаг 2)", false),
+            ("Двуручная секира", null, 0, null, 0, 8, 6, false, false, false, false, "нужен выбор оружия бойцу (шаг 2)", false),
+            ("Брод и мост", null, 0, null, 0, 8, 6, false, false, false, false, "нужна местность на полигоне", false),
+            ("Стена и ворота", null, 0, null, 0, 8, 6, false, false, false, false, "нужна местность на полигоне", false),
+            ("Стрелы в постройку и в лес", null, 0, null, 0, 8, 6, false, false, false, false, "нужна местность на полигоне", false),
+            ("Метание топора и дротика", null, 0, null, 0, 8, 6, false, false, false, false, "постановка — шаг 5; движок не умеет", true),
+            ("Кружение пары, удар щитом, финт", null, 0, null, 0, 8, 6, false, false, false, false, "постановка — шаг 5; движок не умеет", true),
+        };
+        const double PolyX0 = 80, PolyY0 = 90, PolyDx = 120, PolyDy = 130; const int PolyCols = 5;
+        public const double PolyLossK = 0.04;   // потери рукопашной на полигоне замедлены (Rules.Men.ShowLossK): пара бьётся минуту, а не секунды
+        public static readonly List<PolygonStation> PolygonStations = PolyDefs.Select((d, i) => new PolygonStation
+        {
+            Name = d.name, Missing = d.missing, Staged = d.staged,
+            X = (float)(PolyX0 + i % PolyCols * PolyDx), Y = (float)(PolyY0 + i / PolyCols * PolyDy), R = (float)d.r,
+        }).ToList();
+        public static SceneDef Polygon()
+        {
+            int rows = (PolyDefs.Length + PolyCols - 1) / PolyCols;
+            var sc = new SceneDef { Name = "Полигон анимаций", Turns = 2, Geo = SceneDef.Open(2 * PolyX0 + (PolyCols - 1) * PolyDx, 2 * PolyY0 + (rows - 1) * PolyDy),
+                Note = "В21. Станции — маленькие настоящие бои на движке; запись идёт по кругу. Потери рукопашной замедлены для показа." };
+            var rules = new Rules(); rules.Men.ShowLossK = PolyLossK;
+            sc.Battle = NewBattle(sc.Geo, 21, rules);
+            for (int i = 0; i < PolyDefs.Length; i++)
+            {
+                var d = PolyDefs[i]; if (d.a == null) continue;
+                double cx = PolyX0 + i % PolyCols * PolyDx, cy = PolyY0 + i / PolyCols * PolyDy;
+                int ia = 100 + 2 * i, ib = 101 + 2 * i;
+                var a = sc.Fighter(d.a, ia, d.name + " — свои", cx, cy - d.gap / 2, 180, faction: 1, men: d.na);
+                var b = sc.Fighter(d.b, ib, d.name + " — враг", cx, cy + d.gap / 2, 0, faction: 2, men: d.nb);
+                if (d.aAtk) sc.Order(a, new MoveOrder { Kind = OrderKind.Attack, TargetId = ib, Charge = d.aCh });
+                if (d.bAtk) sc.Order(b, new MoveOrder { Kind = OrderKind.Attack, TargetId = ia, Charge = d.bCh });
+            }
+            return sc;
+        }
+
         static Rules R => Rules.Base;
         static Battle NewBattle(Geo geo, uint seed, Rules r = null) => new Battle(geo, r ?? R, new EngineContext { Rng = new Mulberry32(seed).Next });
 
