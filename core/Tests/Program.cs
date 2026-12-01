@@ -490,6 +490,9 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("WFOLD") != null) Rules.Base.Men.WrapWindFold = Environment.GetEnvironmentVariable("WFOLD") == "1";
     if (Environment.GetEnvironmentVariable("PWEAP") != null) Rules.Base.Men.PairByWeapon = Environment.GetEnvironmentVariable("PWEAP") == "1";
     if (Environment.GetEnvironmentVariable("TPAIRS") != null) { Rules.Base.Men.TrimPairs = Environment.GetEnvironmentVariable("TPAIRS") != "0"; Rules.Base.Men.TrimPairsMeleeOnly = Environment.GetEnvironmentVariable("TPAIRS") == "2"; }
+    if (Environment.GetEnvironmentVariable("CIRC") != null) Rules.Base.Men.CircleDeg = double.Parse(Environment.GetEnvironmentVariable("CIRC"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("CIRCN") != null) Rules.Base.Men.CircleMaxMen = int.Parse(Environment.GetEnvironmentVariable("CIRCN"));
+    if (Environment.GetEnvironmentVariable("PIKELEN") != null) Rules.Base.Men.PikeByLength = Environment.GetEnvironmentVariable("PIKELEN") == "1";
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";

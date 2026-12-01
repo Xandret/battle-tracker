@@ -306,13 +306,13 @@ static class AiTests
                 var a = bt.Add(ua, 200, 215, 0); var b = bt.Add(ub, 200, 185, 180);
                 bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
                 var ds = new List<double>(); int k = 0;
-                bt.Turn(tt => { if (++k % 20 != 0 || k < 400) return; foreach (var x in a.Men) if (x.Alive && x.Foe != null && x.Foe.Alive) ds.Add(JsMath.Hypot(x.X - x.Foe.X, x.Y - x.Foe.Y)); });
+                bt.Turn(tt => { if (++k % 20 != 0 || k < 400) return; foreach (var x in a.Men) if (x.Alive && x.Row == 0 && x.Foe != null && x.Foe.Alive && x.Foe.Row == 0) ds.Add(JsMath.Hypot(x.X - x.Foe.X, x.Y - x.Foe.Y)); });
                 True(ds.Count > 30, $"случай {c}: пар в покое замерено {ds.Count}");
-                ds.Sort(); dist[c] = ds[ds.Count / 2];
+                ds.Sort(); dist[c] = ds[ds.Count * 3 / 4];   // в покое: шаги в удар — в нижней части выборки
                 lost[c] = (200 - a.P.U.Soldiers, 200 - b.P.U.Soldiers);
                 True(lost[c].a >= 3 && lost[c].b >= 3, $"случай {c}: потери {lost[c].a:0} и {lost[c].b:0} — одна сторона не достаёт");
             }
-            True(dist[1] >= dist[0] + 0.4 && dist[2] >= dist[0] + 1.5, $"между бойцами пары (середина): мечи {dist[0]:0.00} м, копьё {dist[1]:0.00} м, пика {dist[2]:0.00} м");
+            True(dist[1] >= dist[0] + 0.4 && dist[2] >= dist[0] + 1.5, $"между бойцами пары (первые шеренги, в покое): мечи {dist[0]:0.00} м, копьё {dist[1]:0.00} м, пика {dist[2]:0.00} м");
         });
 
         yield return ("Г138, щит: отряд без щита (Unit.Shield = 0) ударов «на щит» не принимает — их доля уходит в «отбит оружием» и «мимо»; у отряда со щитом они есть; потери от этого не меняются", () =>
@@ -338,6 +338,70 @@ static class AiTests
             True(onShield[1, 1] == 0 && onShield[1, 0] > 20, $"красные без щита: «на щит» приняли {onShield[1, 1]}, синие со щитом — {onShield[1, 0]}");
             True(parried[1] > parried[0] * 1.5, $"ударов синих, отбитых оружием: со щитом у цели {parried[0]}, без щита {parried[1]}");
             True(Math.Abs(lost[0] - lost[1]) <= Math.Max(4, lost[0] * 0.15), $"потери за ход: {lost[0]:0} и {lost[1]:0}");
+        });
+
+        yield return ("Г138, кружение пары (В21): двое на двое в один ряд — линия «боец — его противник» за ход поворачивается (даже у самой спокойной пары размах на 20° шире, чем без кружения), бойцы не расходятся дальше 3 м и бьют друг друга; в отряде больше CircleMaxMen не кружат", () =>
+        {
+            double was = R.Men.CircleDeg, wasK = R.Men.ShowLossK; bool wasL = R.Command.UnitLeader;
+            var span = new double[3]; int struck = 0; double maxD = 0;
+            try
+            {
+                R.Men.ShowLossK = 0.005; R.Command.UnitLeader = false;
+                for (int c = 0; c < 3; c++)
+                {
+                    R.Men.CircleDeg = c == 1 ? 0 : was;
+                    int n = c == 2 ? 60 : 2;
+                    var bt = New(97, 300, 300);
+                    var ua = U("infantry", 1, "Синие", n, 1); var ub = U("infantry", 2, "Красные", n, 2);
+                    if (c < 2) { ua.Ranks = 1; ub.Ranks = 1; }
+                    var a = bt.Add(ua, 150, 155, 0); var b = bt.Add(ub, 150, 145, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                    var lo = new Dictionary<int, double>(); var hi = new Dictionary<int, double>(); var prev = new Dictionary<int, double>(); var acc = new Dictionary<int, double>();
+                    int kk = 0;
+                    bt.Turn(tt =>
+                    {
+                        if (++kk < 400) return;   // первые 20 с — сходятся и встают в пары
+                        foreach (var x in a.Men)
+                        {
+                            if (!x.Alive || x.Foe == null || !x.Foe.Alive || x.Foe.Foe != x) continue;
+                            double d = JsMath.Hypot(x.Foe.X - x.X, x.Foe.Y - x.Y), h = MoveSim.HeadingOf(x.Foe.X - x.X, x.Foe.Y - x.Y);
+                            if (c == 0) { maxD = Math.Max(maxD, d); if (!double.IsNaN(x.StT0)) struck++; }
+                            int key = x.Id * 1000 + x.Foe.Id;   // пара «боец — этот противник»: смена противника — другая пара
+                            if (prev.TryGetValue(key, out var p)) acc[key] = (acc.TryGetValue(key, out var q) ? q : 0) + MoveSim.AngleDiff(p, h);
+                            prev[key] = h;
+                            double cur = acc.TryGetValue(key, out var cv) ? cv : 0;
+                            lo[key] = Math.Min(lo.TryGetValue(key, out var l0) ? l0 : 0, cur); hi[key] = Math.Max(hi.TryGetValue(key, out var h0) ? h0 : 0, cur);
+                        }
+                    });
+                    span[c] = lo.Count == 0 ? 0 : lo.Keys.Min(k => hi[k] - lo[k]);   // самая спокойная пара: и она ходит по дуге
+                    if (c == 0) True(a.Men.Count(x => x.Alive) + b.Men.Count(x => x.Alive) == 4, "в паре кто-то пал при замедленных потерях");
+                }
+            }
+            finally { R.Men.CircleDeg = was; R.Men.ShowLossK = wasK; R.Command.UnitLeader = wasL; }
+            True(span[0] > span[1] + 20, $"размах поворота линии пары за ход: с кружением {span[0]:0}°, без него {span[1]:0}°");
+            True(maxD < 3 && struck > 100, $"пара расходилась до {maxD:0.0} м, замахов (бойцо-шагов) {struck}");
+            True(span[2] < span[0] - 20, $"в отряде в 60 бойцов самая спокойная пара поворачивается на {span[2]:0}° (у двоих — {span[0]:0}°)");
+        });
+
+        yield return ("Г138, Д10: пики по длине — ни один укол пикой не начинается дальше 5,3 м между центрами бойцов (пика 4,2 м плюс рука и шаг; раньше — до 6 м и больше); пехота стоит у остриёв (первая шеренга в 3 м и дальше от первой шеренги пик); колют и задние шеренги; потери есть у обеих сторон", () =>
+        {
+            var bt = New(98, 400, 400);
+            var a = bt.Add(U("pikemen", 1, "Пики", 300, 1), 200, 215, 0); var b = bt.Add(U("infantry", 2, "Мечи", 300, 2), 200, 185, 180);
+            bt.Order(a, new MoveOrder { Kind = OrderKind.Hold }); bt.Order(b, Attack(1));
+            double far = 0; int rear = 0, front = 0, k = 0; var seen = new HashSet<(int, double)>(); var gaps = new List<double>();
+            bt.Turn(tt =>
+            {
+                k++;
+                foreach (var x in a.Men)
+                    if (x.Alive && !double.IsNaN(x.StT0) && x.StTarget != null && seen.Add((x.Id, x.StT0)))
+                    { far = Math.Max(far, JsMath.Hypot(x.StTarget.X - x.X, x.StTarget.Y - x.Y)); if (x.Row == 0) front++; else rear++; }
+                if (k > 600 && k % 40 == 0)
+                    foreach (var y in b.Men) if (y.Alive && y.Row == 0 && y.Foe != null && y.Foe.Alive && y.Foe.Row == 0) gaps.Add(JsMath.Hypot(y.Foe.X - y.X, y.Foe.Y - y.Y));
+            });
+            True(front > 20 && rear > 5, $"уколов первой шеренги {front}, задних {rear}");
+            True(far <= 5.3, $"самый дальний укол пикой — с {far:0.0} м");
+            gaps.Sort(); True(gaps.Count > 30 && gaps[gaps.Count * 3 / 4] >= 3.0, $"первые шеренги в покое стоят в {(gaps.Count == 0 ? 0 : gaps[gaps.Count * 3 / 4]):0.0} м (замеров {gaps.Count})");
+            True(300 - a.P.U.Soldiers >= 2 && 300 - b.P.U.Soldiers >= 5, $"потери: пики {300 - a.P.U.Soldiers:0}, мечи {300 - b.P.U.Soldiers:0}");
         });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));

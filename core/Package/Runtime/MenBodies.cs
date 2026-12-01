@@ -336,6 +336,18 @@ namespace BattleCore
                         }
                         hx += ux * lunge; hy += uy * lunge;
                     }
+                    // Г138, кружение пары (В21): двое пеших, что бьются друг с другом, ходят по дуге вокруг общей середины — место каждого
+                    // поворачивается вокруг середины между ним и противником на один и тот же угол (качается плавно, у каждой пары свой
+                    // ритм). Только в малых отрядах (CircleMaxMen): в плотной линии соседям тесно
+                    if (MR.Pairs && MR.CircleDeg > 0 && foe != null && foe.Alive && foe.Foe == man && !horse && !m.Fleeing && !retreating && man.DownLeft <= 0 && foe.DownLeft <= 0
+                        && double.IsNaN(man.PostX) && (MR.CircleMaxMen <= 0 || m.AliveMen <= MR.CircleMaxMen))
+                    {
+                        int ia = Math.Min(man.Id, foe.Id), ib = Math.Max(man.Id, foe.Id);
+                        double per = MR.CircleSec * (0.7 + 0.6 * MoveSim.Hash01(ia, ib, 31)), p1 = 6.283185 * MoveSim.Hash01(ia, ib, 32), p2 = 6.283185 * MoveSim.Hash01(ia, ib, 33);
+                        double th = MR.CircleDeg * Math.PI / 180 * (0.55 * Math.Sin(6.283185 * m.Now / per + p1) + 0.45 * Math.Sin(6.283185 * m.Now / (per * 2.7) + p2));
+                        double mx = (hx + foe.X) / 2, my = (hy + foe.Y) / 2, rx = hx - mx, ry = hy - my, cth = Math.Cos(th), sth = Math.Sin(th);
+                        hx = mx + rx * cth - ry * sth; hy = my + rx * sth + ry * cth;
+                    }
                     double cx = (hx - man.X) / MR.Tau, cy = (hy - man.Y) / MR.Tau;
                     // отступающий (Г81) к врагу не шагает, даже если место чуть впереди (якорь ушёл за выпадами): шаг к врагу —
                     // упор в него, и отряд держал бы сам себя в схватке
@@ -671,6 +683,13 @@ namespace BattleCore
                                 double standP = MR.Pairs ? Math.Max(tM[i].PairGap, tM[j].PairGap) : standM;   // Д6: пара стоит на зазоре того, у кого оружие длиннее
                                 if (gap > standP + MR.EnemyStandSlowM) continue;
                                 double closing = -(vx * nx + vy * ny);
+                                // Д6/Д10: оказался ближе своей дистанции (шагнул под длинное оружие и не успел выйти — назад идут шагом) и
+                                // сейчас не в ударе — отходит на дистанцию, а не стоит под остриями
+                                if (MR.Pairs && MR.PairByWeapon && lunge <= 0 && standP > MR.PairGapM + 0.3 && gap < standP - 0.15)
+                                {
+                                    double outV = Math.Min(MR.StepBackMps, (standP - gap) / 0.4);
+                                    if (-closing < outV) { vx += nx * (outV + closing); vy += ny * (outV + closing); closing = -outV; }
+                                }
                                 if (closing <= 0) continue;
                                 double st = Math.Max(0.05, standP - lunge);
                                 double lim = gap <= st ? 0 : (gap - st) / MR.EnemyStandSlowM * MR.EnemyStandMps;
