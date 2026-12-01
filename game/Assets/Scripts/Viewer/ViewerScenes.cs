@@ -122,7 +122,7 @@ namespace Journal.Viewer
                 var (cx, cy) = PolyAt(i);
                 int ia = 100 + 2 * i, ib = 101 + 2 * i, ranks = hall == 0 ? (d.na > 6 ? 2 : 1) : 0;
                 var a = sc.Fighter(d.a, ia, d.name + " — свои", cx, cy - d.gap / 2, 180, faction: 1, men: d.na, ranks: ranks, weaponLen: PolyWeapon.TryGetValue(d.name, out var pw) && pw.w == "daneaxe" ? 1.5 : 0, noShield: PolyWeapon.TryGetValue(d.name, out var pw2) && pw2.noShield);
-                var b = sc.Fighter(d.b, ib, d.name + " — враг", cx, cy + d.gap / 2, 0, faction: 2, men: d.nb, ranks: ranks);
+                var b = sc.Fighter(d.b, ib, d.name + " — враг", cx, cy + d.gap / 2, 0, faction: 2, men: d.nb, ranks: d.name.StartsWith("Стена пик") ? 10 : ranks);   // Алекс 01.12.2026: фронт пехоты — по ширине пик (10 шеренг по 8), без охвата с флангов
                 if (d.aAtk) sc.Order(a, new MoveOrder { Kind = OrderKind.Attack, TargetId = ib, Charge = d.aCh });
                 if (d.bAtk) sc.Order(b, new MoveOrder { Kind = OrderKind.Attack, TargetId = ia, Charge = d.bCh });
             }
