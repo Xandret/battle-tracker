@@ -1532,6 +1532,8 @@ namespace BattleCore
                     }
                     foreach (int k in col) x.Figs[k].Wrap = false;
                     if (ahead.Count == 0 || edge != null && !edge.Contains(g.Key)) { foreach (int k in col) x.Figs[k].WFoe = null; continue; }
+                    // Г138: колонна против фронта врага, что не бьётся, остаётся на своём месте в линии — в охват поодиночке не идёт
+                    if (wy != null && R.Men.WrapInnerStand && inner != null && inner.ContainsKey(g.Key) && (!R.Men.WrapInnerStandHorseOnly || BattleMap.IsHorse(x.P.U))) { foreach (int k in col) x.Figs[k].WFoe = null; continue; }
                     // охват крылом: колонна против фронта врага, что не бьётся, подступает к его фронту, но вокруг поодиночке не идёт (WrapWindOnly)
                     if (wy != null && R.Men.WrapWindOnly && inner != null && inner.TryGetValue(g.Key, out var ia))
                     {

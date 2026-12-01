@@ -548,6 +548,13 @@ static class Polygon
     public static string TraceUnit; public static int TraceMan; public static bool TraceCol; public static double TraceNear; public static string DumpFile; public static double DumpEvery, DumpFrom, DumpTo = 1e9;   // след одного бойца по кадрам (зонд smooth --trace [--col])
     // Г122: два своих коня вплотную (капсулы в осях курса пересекаются) — мерило считает пары за кадр
     [ThreadStatic] static SmoothReport curRep;
+    // выгрузка: колонна бойца и её состояние — «колонна;ряд;охват;бьётся;есть противник;сдвинут;пересажен»
+    static string DumpFig(Mover m, Man man)
+    {
+        var st = man.Fig; int k = st == null ? -1 : m.Figs.IndexOf(st);
+        var fg = k >= 0 && k < m.P.Figs.Count ? m.P.Figs[k] : null;
+        return $"{(fg == null ? -1 : fg.File)};{(fg == null ? -1 : fg.Rank)};{(st != null && st.Wrap ? 1 : 0)};{(st != null && st.Fighting ? 1 : 0)};{(man.Foe != null ? 1 : 0)};{(man.Shifted ? 1 : 0)};{(man.Reseat ? 1 : 0)}";
+    }
     static void HorseOverlaps(string scene, Mover m, double now)
     {
         var R = Rules.Base; double L = R.Ranged.HorseLength, Wd = R.Ranged.HorseWidth;
@@ -625,7 +632,7 @@ static class Polygon
                         {
                             foreach (var m in ms) w.WriteLine(FormattableString.Invariant($"#;{now:0.0};{m.P.U.Name};{m.P.X:0};{m.P.Y:0};курс {m.P.Facing:0};приказ {(m.Order == null ? "нет" : m.Order.Kind + " цель " + m.Order.TargetId + " → " + m.Order.X.ToString("0") + "," + m.Order.Y.ToString("0"))};в схватке {(m.InMelee ? 1 : 0)};колонн {m.Cols}/{m.NominalCols};id {m.P.U.Id};бежит {(m.Fleeing ? 1 : 0)}"));
                             foreach (var m in ms) foreach (var man in m.Men.Where(x => x.Alive))
-                            { var h = Soldiers.HomeOf(m, man); w.WriteLine(FormattableString.Invariant($"{now:0.0};{m.P.U.Name};{man.Id};{man.X:0.00};{man.Y:0.00};{man.Facing:0};{h.x:0.00};{h.y:0.00};{(man.WasRigid ? 1 : 0)}")); }
+                            { var h = Soldiers.HomeOf(m, man); w.WriteLine(FormattableString.Invariant($"{now:0.0};{m.P.U.Name};{man.Id};{man.X:0.00};{man.Y:0.00};{man.Facing:0};{h.x:0.00};{h.y:0.00};{(man.WasRigid ? 1 : 0)};{DumpFig(m, man)}")); }
                         }
                     foreach (var m in ms)
                     {
