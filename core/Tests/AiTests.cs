@@ -403,6 +403,61 @@ static class AiTests
             gaps.Sort(); True(gaps.Count > 30 && gaps[gaps.Count * 3 / 4] >= 3.0, $"первые шеренги в покое стоят в {(gaps.Count == 0 ? 0 : gaps[gaps.Count * 3 / 4]):0.0} м (замеров {gaps.Count})");
             True(300 - a.P.U.Soldiers >= 2 && 300 - b.P.U.Soldiers >= 5, $"потери: пики {300 - a.P.U.Soldiers:0}, мечи {300 - b.P.U.Soldiers:0}");
         });
+
+        yield return ("Г138 (кадр Графики 0.3.47, станция «Стена пик»): 80 пехоты с приказом атаковать идут на 80 пикинёров без приказа с 30 м — за ход строй доходит до остриёв (первая шеренга не дальше 5 м от первой шеренги пик), бьётся не только командир со свитой (противник есть у 8 бойцов и больше, рядовые наносят 60 ударов и больше); потери замедлены, как на станции (ShowLossK 0,04)", () =>
+        {
+            double wasK = R.Men.ShowLossK; R.Men.ShowLossK = 0.04; try {
+            var bt = New(99, 400, 400);
+            var a = bt.Add(U("pikemen", 1, "Пики", 80, 1), 200, 220, 0);
+            double gap = 30, dy = gap + a.P.Fp.Depth / 2;
+            var ub = U("infantry", 2, "Пехота", 80, 2); var b = bt.Add(ub, 200, 220 - dy - 5, 180);
+            bt.Order(b, Attack(1));
+            var log = new List<string>(); int k = 0; int strikesRank = 0, strikesGuard = 0; var seenS = new HashSet<(int, double)>();
+            bt.Turn(tt => { foreach (var x in b.Men) if (x.Alive && !double.IsNaN(x.StT0) && seenS.Add((x.Id, x.StT0))) { if (x.Guard || x == b.CommanderMan) strikesGuard++; else strikesRank++; } if (++k % 200 == 0) log.Add($"{k / 20} с: рамка ({b.P.X:0},{b.P.Y:0}) ход {b.Vs:0.0} стоит {b.Held} в схватке {b.InMelee} с противником {b.Men.Count(x => x.Alive && x.Foe != null)}, пик с противником {a.Men.Count(x => x.Alive && x.Foe != null)}, y первой шеренги {b.Men.Where(x => x.Alive && x.Row == 0).Select(x => x.Y).DefaultIfEmpty(0).Max():0.0}/{a.Men.Where(x => x.Alive && x.Row == 0).Select(x => x.Y).DefaultIfEmpty(0).Min():0.0}"); });
+            double frontB = b.Men.Where(x => x.Alive && x.Row == 0 && !x.Guard && x != b.CommanderMan).Select(x => x.Y).DefaultIfEmpty(0).Max(), frontA = a.Men.Where(x => x.Alive && x.Row == 0).Select(x => x.Y).DefaultIfEmpty(0).Min();
+            int withFoe = b.Men.Count(x => x.Alive && x.Foe != null); log.Add("свита и командир: " + string.Join(" ", b.Men.Where(x => x.Alive && (x.Guard || x == b.CommanderMan)).Select(x => $"({x.X:0.0},{x.Y:0.0}{(x.Foe != null ? "*" : "")})")) + $"; пики x {a.Men.Min(x => x.X):0.0}…{a.Men.Max(x => x.X):0.0}; пехота x {b.Men.Min(x => x.X):0.0}…{b.Men.Max(x => x.X):0.0}; ударов рядовых {strikesRank}, свиты {strikesGuard}");
+            True(frontA - frontB <= 5 && withFoe >= 8 && strikesRank >= 60, $"между первыми шеренгами {frontA - frontB:0.0} м, с противником {withFoe} из {b.Men.Count(x => x.Alive)}: {string.Join(" | ", log)}");
+            } finally { R.Men.ShowLossK = wasK; }
+        });
+
+        yield return ("Г138, Д9: заход сбоку — трое на одного в один ряд: двое свободных встают по бокам врага (60–120° от линии «враг — его противник», с разных сторон) и бьют его; без правила сбоку не стоит никто; со щитом удары сбоку «на щит» не приходят", () =>
+        {
+            bool was = R.Men.FlankHelp, wasL = R.Command.UnitLeader; double wasK = R.Men.ShowLossK;
+            var both = new int[2]; var sideHits = new int[2]; int onShield = 0, frames = 0;
+            try
+            {
+                R.Men.ShowLossK = 0.002; R.Command.UnitLeader = false;
+                for (int c = 0; c < 2; c++)
+                {
+                    R.Men.FlankHelp = c == 0;
+                    var bt = New(99, 300, 300);
+                    var ua = U("infantry", 1, "Трое", 3, 1); var ub = U("infantry", 2, "Один", 1, 2); ua.Ranks = 1; ub.Ranks = 1;
+                    var a = bt.Add(ua, 150, 156, 0); var b = bt.Add(ub, 150, 144, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                    var seen = new HashSet<(int, double)>(); int k = 0;
+                    bt.Turn(tt =>
+                    {
+                        k++;
+                        var e = b.Men.FirstOrDefault(q => q.Alive); if (e == null || e.Foe == null || !e.Foe.Alive) return;
+                        double h0 = MoveSim.HeadingOf(e.Foe.X - e.X, e.Foe.Y - e.Y); int l = 0, r = 0;
+                        foreach (var x in a.Men)
+                        {
+                            if (!x.Alive || x == e.Foe) continue;
+                            double off = MoveSim.AngleDiff(h0, MoveSim.HeadingOf(x.X - e.X, x.Y - e.Y)), d = JsMath.Hypot(x.X - e.X, x.Y - e.Y);
+                            bool side = Math.Abs(off) >= 60 && Math.Abs(off) <= 120 && d < 3;
+                            if (side) { if (off > 0) r++; else l++; }
+                            if (side && !double.IsNaN(x.StT0) && x.StTarget == e && seen.Add((x.Id, x.StT0))) { sideHits[c]++; if (c == 0 && x.StOut == 2) onShield++; }
+                        }
+                        if (k > 600) { if (c == 0) frames++; if (l > 0 && r > 0) both[c]++; }
+                    });
+                    if (c == 0) True(a.Men.Count(x => x.Alive) == 3 && b.Men.Count(x => x.Alive) == 1, "кто-то пал при замедленных потерях");
+                }
+            }
+            finally { R.Men.FlankHelp = was; R.Men.ShowLossK = wasK; R.Command.UnitLeader = wasL; }
+            True(frames > 100 && both[0] > frames * 0.7, $"шагов, когда враг зажат с обоих боков: {both[0]} из {frames}");
+            True(sideHits[0] > 15 && onShield == 0, $"ударов сбоку {sideHits[0]}, из них «на щит» {onShield}");
+            True(both[1] == 0, $"без правила: шагов с бойцами по обоим бокам {both[1]}, ударов сбоку {sideHits[1]}");
+        });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));
     static AiKind TaskOfKind(this Mover m, Battle bt) => bt.TaskOf(m).Kind;
