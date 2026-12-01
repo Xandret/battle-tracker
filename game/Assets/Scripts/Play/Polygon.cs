@@ -19,7 +19,7 @@ namespace Journal.Play
         readonly VisualElement root, tagLayer; readonly Label status; readonly Button pauseBtn, slowBtn;
         readonly PlayController pc; readonly BattleViewer viewer;
         readonly List<(Label l, PolygonStation s)> tags = new List<(Label, PolygonStation)>();
-        Task<Recording> job; Recording rec; string note = ""; bool wantStart, paused, slow;
+        Task<Recording[]> job; Recording[] recs; Recording rec; int hall; string note = ""; bool wantStart, paused, slow;   // rec — запись зала, что на экране
         public bool Visible => !root.ClassListContains("hidden");
         public event Action Closed;
 
@@ -99,6 +99,7 @@ namespace Journal.Play
         void Look(PolygonStation s)
         {
             if (rec == null) return;
+            if (s.Hall != hall) { hall = s.Hall; rec = recs[hall]; Attach(); }   // станция в другом зале — сменить запись
             viewer.FitRect(s.X - s.R, s.Y - s.R * 0.6f, s.X + s.R, s.Y + s.R * 0.6f);
         }
 
@@ -111,15 +112,15 @@ namespace Journal.Play
             if (wantStart && !pc.ComputeBusy)
             {
                 wantStart = false; note = "строю сцену";
-                job = Task.Run(() => BattleRecord.Run(ViewerScenes.Polygon(), s => note = s));
+                job = Task.Run(() => new[] { BattleRecord.Run(ViewerScenes.Polygon(0), s => note = "пары — " + s), BattleRecord.Run(ViewerScenes.Polygon(1), s => note = "строи — " + s) });
             }
             if (job != null && job.IsCompleted)
             {
                 if (job.IsFaulted) { Debug.LogException(job.Exception); note = "ошибка: " + job.Exception.InnerException?.Message; }
-                else { rec = job.Result; Attach(); }
+                else { recs = job.Result; hall = 0; rec = recs[0]; Attach(); }
                 job = null;
             }
-            foreach (var (l, _) in tags) l.style.display = rec != null && viewer.Rec == rec ? DisplayStyle.Flex : DisplayStyle.None;
+            foreach (var (l, st) in tags) l.style.display = rec != null && viewer.Rec == rec && st.Hall == hall ? DisplayStyle.Flex : DisplayStyle.None;
             if (rec == null) { status.text = wantStart ? "Жду, пока досчитается заставка…" : "Считаю бои полигона: " + note; return; }
             if (viewer.Rec != rec) return;
             if (kb != null && kb.spaceKey.wasPressedThisFrame && !BattleViewer.KeysBlocked) { paused = !paused; Apply(); }

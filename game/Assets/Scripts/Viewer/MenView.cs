@@ -1063,7 +1063,14 @@ namespace Journal.Viewer
             // каждый удар выбирается заново (хешем по номеру удара) — у соседей разный порядок
             string wk = m.Atk && shoot ? (kit.Side != "none" ? kit.Side : null) : kit.Weapon;
             string kind = !m.Atk || wk == null ? null : m.Kind == 1 ? "thrust" : m.Kind == 2 ? "swing" : m.Kind == 3 ? "chop" : Kind(wk, s, blow);
-            if (kind != null && kind != "thrust" && (Kits.Base(wk) == "pike" || Kits.Base(wk) == "lance")) kind = "thrust";   // пикой и копьём всадника не рубят
+            // вид удара из движка годится не всякому оружию: копьём, пикой и вилами только колют (иначе древко вертится вокруг руки);
+            // топором, булавой и дубиной не колют; алебарда, нагината и секира — как сказал движок
+            if (kind != null && wk != "halberd" && wk != "naginata" && wk != "daneaxe")
+            {
+                string kb = Kits.Base(wk);
+                if (Thrust(kb)) kind = "thrust";
+                else if (kind == "thrust" && (kb == "axe" || kb == "mace" || kb == "club")) kind = (blow & 1) == 0 ? "swing" : "chop";
+            }
             if (m.Second && kind == "swing") kind = "chop";   // из-за спин — только колоть и сверху
             if (m.Atk && ap >= 0) { oy -= m.Ap < 0 && ap > 0.3f && ap < 0.55f ? 0.06f : 0;   // Б2: выпад к противнику уже в X/Y движка (Г78)
                  if (m.Ap >= 0) oy -= 0.16f * (ap < 0.3f || ap > 0.62f ? 0 : ap < 0.43f ? Ease((ap - 0.3f) / 0.13f) : 1 - Ease((ap - 0.43f) / 0.19f));   // поединок: шаг в удар, в такт ему

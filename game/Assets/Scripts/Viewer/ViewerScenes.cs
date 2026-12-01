@@ -40,10 +40,11 @@ namespace Journal.Viewer
             return m;
         }
         // бой: отряды живут в Battle
-        public Mover Fighter(string tpl, int id, string name, double x, double y, double facing, int faction = 1, double men = 1000)
+        public Mover Fighter(string tpl, int id, string name, double x, double y, double facing, int faction = 1, double men = 1000, int ranks = 0)
         {
             var t = Templates.Get(tpl);
-            var m = Battle.Add(t.Make(id, name, men, faction), x, y, facing);
+            var u = t.Make(id, name, men, faction); if (ranks > 0) u.Ranks = ranks;   // выбранная глубина строя (Г101)
+            var m = Battle.Add(u, x, y, facing);
             Units.Add((m, null)); Tpl[m] = tpl;
             return m;
         }
@@ -56,7 +57,7 @@ namespace Journal.Viewer
 
     // станция полигона (В21): подпись, середина и полуразмер кадра (м); Missing — чего не хватает, чтобы станция заработала
     // (в списке она серая, бойцов на ней нет); Staged — постановка, а не бой на движке
-    public sealed class PolygonStation { public string Name, Missing; public float X, Y, R; public bool Staged; }
+    public sealed class PolygonStation { public string Name, Missing; public float X, Y, R; public bool Staged; public int Hall; }
 
     public static class ViewerScenes
     {
@@ -86,27 +87,34 @@ namespace Journal.Viewer
             ("Метание топора и дротика", null, 0, null, 0, 8, 6, false, false, false, false, "постановка — шаг 5; движок не умеет", true),
             ("Кружение пары, удар щитом, финт", null, 0, null, 0, 8, 6, false, false, false, false, "постановка — шаг 5; движок не умеет", true),
         };
+        // Два зала (одному бою — одни правила): 0 — «пары» (первые PolyPairs станций: 2–10 бойцов в один ряд, без командира и свиты,
+        // потери замедлены сильнее — у малого отряда в бой вступают все, урон по столу не делится на долю вступивших);
+        // 1 — «строи» (остальные станции, сеткой 5 в ряд)
+        public const int PolyPairs = 3;
         const double PolyX0 = 80, PolyY0 = 90, PolyDx = 120, PolyDy = 130; const int PolyCols = 5;
-        public const double PolyLossK = 0.04;   // потери рукопашной на полигоне замедлены (Rules.Men.ShowLossK): пара бьётся минуту, а не секунды
+        public const double PolyLossK = 0.04, PolyPairLossK = 0.008;   // Rules.Men.ShowLossK: потери рукопашной замедлены для показа
+        static (double x, double y) PolyAt(int i) => i < PolyPairs ? (30 + i * 30, 30) : (PolyX0 + (i - PolyPairs) % PolyCols * PolyDx, PolyY0 + (i - PolyPairs) / PolyCols * PolyDy);
         public static readonly List<PolygonStation> PolygonStations = PolyDefs.Select((d, i) => new PolygonStation
         {
-            Name = d.name, Missing = d.missing, Staged = d.staged,
-            X = (float)(PolyX0 + i % PolyCols * PolyDx), Y = (float)(PolyY0 + i / PolyCols * PolyDy), R = (float)d.r,
+            Name = d.name, Missing = d.missing, Staged = d.staged, Hall = i < PolyPairs ? 0 : 1,
+            X = (float)PolyAt(i).x, Y = (float)PolyAt(i).y, R = (float)d.r,
         }).ToList();
-        public static SceneDef Polygon()
+        public static SceneDef Polygon(int hall)
         {
-            int rows = (PolyDefs.Length + PolyCols - 1) / PolyCols;
-            var sc = new SceneDef { Name = "Полигон анимаций", Turns = 2, Geo = SceneDef.Open(2 * PolyX0 + (PolyCols - 1) * PolyDx, 2 * PolyY0 + (rows - 1) * PolyDy),
+            int rows = (PolyDefs.Length - PolyPairs + PolyCols - 1) / PolyCols;
+            var sc = new SceneDef { Name = hall == 0 ? "Полигон: пары" : "Полигон: строи", Turns = 2,
+                Geo = hall == 0 ? SceneDef.Open(60 + (PolyPairs - 1) * 30, 60) : SceneDef.Open(2 * PolyX0 + (PolyCols - 1) * PolyDx, 2 * PolyY0 + (rows - 1) * PolyDy),
                 Note = "В21. Станции — маленькие настоящие бои на движке; запись идёт по кругу. Потери рукопашной замедлены для показа." };
-            var rules = new Rules(); rules.Men.ShowLossK = PolyLossK;
+            var rules = new Rules(); rules.Men.ShowLossK = hall == 0 ? PolyPairLossK : PolyLossK;
+            if (hall == 0) rules.Command.UnitLeader = false;
             sc.Battle = NewBattle(sc.Geo, 21, rules);
             for (int i = 0; i < PolyDefs.Length; i++)
             {
-                var d = PolyDefs[i]; if (d.a == null) continue;
-                double cx = PolyX0 + i % PolyCols * PolyDx, cy = PolyY0 + i / PolyCols * PolyDy;
-                int ia = 100 + 2 * i, ib = 101 + 2 * i;
-                var a = sc.Fighter(d.a, ia, d.name + " — свои", cx, cy - d.gap / 2, 180, faction: 1, men: d.na);
-                var b = sc.Fighter(d.b, ib, d.name + " — враг", cx, cy + d.gap / 2, 0, faction: 2, men: d.nb);
+                var d = PolyDefs[i]; if (d.a == null || (i < PolyPairs ? 0 : 1) != hall) continue;
+                var (cx, cy) = PolyAt(i);
+                int ia = 100 + 2 * i, ib = 101 + 2 * i, ranks = hall == 0 ? (d.na > 6 ? 2 : 1) : 0;
+                var a = sc.Fighter(d.a, ia, d.name + " — свои", cx, cy - d.gap / 2, 180, faction: 1, men: d.na, ranks: ranks);
+                var b = sc.Fighter(d.b, ib, d.name + " — враг", cx, cy + d.gap / 2, 0, faction: 2, men: d.nb, ranks: ranks);
                 if (d.aAtk) sc.Order(a, new MoveOrder { Kind = OrderKind.Attack, TargetId = ib, Charge = d.aCh });
                 if (d.bAtk) sc.Order(b, new MoveOrder { Kind = OrderKind.Attack, TargetId = ia, Charge = d.bCh });
             }
