@@ -335,7 +335,7 @@ namespace BattleCore
             public bool WrapQueueLines = true;   // Г144: лишние колонны в охвате встают линиями друг за другом, а не все на одно место второй линии
             public bool WrapInnerStand = true, WrapInnerStandHorseOnly = false;   // Г138: колонна против фронта врага, что не бьётся, стоит на своём месте в линии — в охват поодиночке не идёт (HorseOnly — только конница)
             public bool WrapWindPassable = true;   // Г138: место колонны крыла у врага непроходимо (вода, стена) — она и все дальше по крылу стоят в линии
-            public bool WrapWindCap = true; public double WrapWindRearShare = 0.75;   // Г138: крыло охвата — не дальше своего фланга и этой доли тыла врага; колонны дальше стоят в линии (0,5 — на сцене «охват» пар +24 %, 1 — на узкой цели слой вдвое толще)
+            public bool WrapWindFold = true; public bool WrapWindCap = true; public double WrapWindRearShare = 0.5;   // Г138: крыло охвата — не дальше своего фланга и половины тыла врага (там встречает другое крыло); колонна, что уже в охвате и осталась без места (строй врага сузился), встаёт вторым рядом за своим крылом (WrapWindFold); ещё не ходившая — стоит в линии
             public bool WrapWind = true, WrapWindOnly = false; public double WrapWindSpeedK = 2;   // проба Г144: охват крылом — свисающие колонны заходят во фланг вместе, как дверь на петле
             public bool WrapTrail = false;   // проба Г144: колонна в охвате идёт след в след за своей головой (змейкой), а не целиком поворачивается к месту
             public bool WrapEdgeOnly = false;   // проба Г144: в охват идут только колонны с края строя (сплошной ряд от фланга), середина стоит

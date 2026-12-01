@@ -1389,7 +1389,7 @@ namespace BattleCore
                 // фланга — дальше вокруг заднего угла, вдоль тыла, и так до дальнего фланга. Соседние колонны при этом не меняют
                 // взаимного положения. Угол — WindPhi (рад, растёт не быстрее хода крайней колонны в охвате)
                 Dictionary<int, double> inner = null;   // колонны против стороны врага: где они вдоль неё (оси стороны)
-                Dictionary<int, (double r, int sg)> wind = null; HashSet<int> windHold = null; Mover wy = null; int wside = 0; double wT = 0, wN = 0, wOff = 0;
+                Dictionary<int, (double r, int sg)> wind = null; HashSet<int> windHold = null; Dictionary<int, int> windLayer = null; double fDw = 0; Mover wy = null; int wside = 0; double wT = 0, wN = 0, wOff = 0;
                 if (R.Men.WrapWind && MenMode && ahead.Count > 0)
                 {
                     wy = ahead.OrderBy(q => JsMath.Hypot(q.P.X - x.P.X, q.P.Y - x.P.Y)).First();
@@ -1398,7 +1398,7 @@ namespace BattleCore
                     wside = uy < -wD ? 0 : uy > wD ? 1 : ux < 0 ? 2 : 3;
                     wT = wside < 2 ? wF : wD; wN = wside < 2 ? wD : wF;
                     var fxm = R.Map.Formation.TryGetValue(x.P.U.Type, out var fxx) ? fxx : R.Map.Formation["infantry"];
-                    double fD = x.P.Figs.Max(q => q.Depth), fW = x.P.Figs.Max(q => q.Width);
+                    double fD = x.P.Figs.Max(q => q.Depth), fW = x.P.Figs.Max(q => q.Width); fDw = fD;
                     wOff = fD / 2 - fxm.RankDepth / 2 - Soldiers.BodyHalf(x, R, 1) + R.Men.BodyShare * Math.Min(fxm.PerMan, fxm.RankDepth) + R.Men.ReachM / 2;
                     if (x.WindFoe != wy.P.U.Id || x.WindSide != wside) { x.WindFoe = wy.P.U.Id; x.WindSide = wside; x.WindPhiP = x.WindPhiN = 0; }
                     wind = new Dictionary<int, (double r, int sg)>(); inner = new Dictionary<int, double>();
@@ -1414,7 +1414,15 @@ namespace BattleCore
                         // Г138: крыло заходит не дальше своего фланга и половины тыла врага (там встречает другое крыло); колонны дальше
                         // стоят в линии и ждут. Раньше крыло в 130 м наматывалось на отряд с обводом в 120 м целиком, и второе — поверх
                         // него: 1000 коней в три слоя вокруг 150 (учебное поле, «Королевская стража» у брода)
-                        if (R.Men.WrapWindCap && rr > 2 * wN + 2 * wT * R.Men.WrapWindRearShare + fW / 2) { (windHold ??= new HashSet<int>()).Add(g.Key); continue; }
+                        double capW = 2 * wN + 2 * wT * R.Men.WrapWindRearShare;
+                        if (R.Men.WrapWindCap && rr > capW + fW / 2)
+                        {
+                            // уже в охвате этого врага (его строй сузился, и места не стало) — встаёт вторым рядом за своим же крылом:
+                            // крыло складывается назад вдоль тыла; ещё не ходила — стоит в линии
+                            var hs = x.Figs[g.First()];
+                            if (R.Men.WrapWindFold && hs.Wrap && hs.WFoe == wy && rr <= 2 * capW) { rr = Math.Max(fW / 2, 2 * capW - rr); (windLayer ??= new Dictionary<int, int>())[g.Key] = 1; }
+                            else { (windHold ??= new HashSet<int>()).Add(g.Key); continue; }
+                        }
                         wind[g.Key] = (rr, sg);
                         if (sg > 0) maxP = Math.Max(maxP, rr); else maxN = Math.Max(maxN, rr);
                     }
@@ -1428,7 +1436,7 @@ namespace BattleCore
                             double cut = double.PositiveInfinity;
                             foreach (var kv in wind.Where(q => q.Value.sg == sgn).OrderBy(q => q.Value.r))
                             {
-                                var at = WindAt(kv.Value.r, sgn, 3 * Math.PI / 2);
+                                var at = WindAt(kv.Value.r, sgn, 3 * Math.PI / 2, 0);
                                 if (!MoveSim.Free(x.Field, at.wx, at.wy)) { cut = kv.Value.r; break; }
                             }
                             if (double.IsPositiveInfinity(cut)) continue;
@@ -1455,7 +1463,7 @@ namespace BattleCore
                 // место колонны крыла: r — на сколько она свисает за угол, sg — с какого конца стороны
                 void WindPlace(List<int> col, double r0, int sg)
                 {
-                    var at = WindAt(r0, sg, sg > 0 ? x.WindPhiP : x.WindPhiN);
+                    var at = WindAt(r0, sg, sg > 0 ? x.WindPhiP : x.WindPhiN, windLayer != null && col.Count > 0 && windLayer.TryGetValue(x.P.Figs[col[0]].File, out var wl) ? wl : 0);
                     foreach (int k in col)
                     {
                         var s = x.Figs[k];
@@ -1466,7 +1474,7 @@ namespace BattleCore
                     }
                 }
                 // где стоит колонна крыла при угле phi: в осях врага (lx, ly, нормаль наружу nx, ny) и в мире (wx, wy, курс face)
-                (double lx, double ly, double nx, double ny, double wx, double wy, double face) WindAt(double r0, int sg, double phi)
+                (double lx, double ly, double nx, double ny, double wx, double wy, double face) WindAt(double r0, int sg, double phi, int layer)
                 {
                     var WQ = wy.P;
                     double[] L = { 0, 2 * wN, 2 * wT, 2 * wN };
@@ -1484,7 +1492,7 @@ namespace BattleCore
                         double al = sg * (kk * Math.PI / 2 + ph); var d = Rot(sg, 0, al); var nn = Rot(0, -1, al);
                         px = cx + d.x * (r0 - sAcc); py = cy + d.y * (r0 - sAcc); nx = nn.x; ny = nn.y;
                     }
-                    px += nx * wOff; py += ny * wOff;   // середина колонны — снаружи от края врага на полглубины с касанием (как у мест охвата)
+                    px += nx * (wOff + layer * (fDw + 0.5)); py += ny * (wOff + layer * (fDw + 0.5));   // середина колонны — снаружи от края врага на полглубины с касанием (как у мест охвата)
                     // из осей стороны — в оси врага
                     (double x, double y) Loc(double a, double b) => wside == 0 ? (a, b) : wside == 1 ? (-a, -b) : wside == 2 ? (b, -a) : (-b, a);
                     var pl = Loc(px, py); var nl = Loc(nx, ny);
