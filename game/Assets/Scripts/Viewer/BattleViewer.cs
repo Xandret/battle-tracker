@@ -41,6 +41,14 @@ namespace Journal.Viewer
         Camera cam;
         Material mat;
         GameObject groundGo; Mesh unitsMesh;
+        // В21 (Алекс 01.12.2026): цвета сторон матовые — одно общее правило для любого цвета: насыщенность и яркость меньше на четверть
+        // (тёмные цвета темнее не делаем — чёрная сторона остаётся различимой)
+        public const float MatteS = 0.75f, MatteV = 0.78f;
+        public static Color32 Matte(Color c)
+        {
+            Color.RGBToHSV(c, out float h, out float s, out float v);
+            var o = Color.HSVToRGB(h, s * MatteS, Mathf.Max(v * MatteV, Mathf.Min(v, 0.14f))); o.a = c.a; return o;
+        }
         Color32[] unitCol, unitColRaw;   // цвет стороны: для плашек (в линейном пространстве) и для шейдера бойцов (как есть)
         Color32[] unitEdge;              // обводка плашки: тёмная у светлых цветов, светлая у тёмных — чтобы отряд читался на любой земле
         MenView menView;
@@ -360,13 +368,13 @@ namespace Journal.Viewer
                     // цвет фракции из сохранения; отряды одного цвета — чуть светлее/темнее по порядку
                     seen.TryGetValue(info.Color.GetHashCode(), out int j); seen[info.Color.GetHashCode()] = j + 1;
                     Color.RGBToHSV(Hex(info.Color), out float hh, out float ss, out float vv);
-                    unitColRaw[i] = Color.HSVToRGB(hh, ss, Mathf.Clamp01(vv * (1 - 0.07f * (j % 4)) + (vv < 0.15f ? 0.05f * (j % 4) : 0)));
+                    unitColRaw[i] = Matte(Color.HSVToRGB(hh, ss, Mathf.Clamp01(vv * (1 - 0.07f * (j % 4)) + (vv < 0.15f ? 0.05f * (j % 4) : 0))));
                     unitCol[i] = Lin(unitColRaw[i]);
                     continue;
                 }
                 int f = info.Faction; seen.TryGetValue(f, out int k); seen[f] = k + 1;
                 var pal = Side.TryGetValue(f, out var p) ? p : Side[1];
-                unitColRaw[i] = Hex(pal[k % pal.Length]); unitCol[i] = Lin(unitColRaw[i]);
+                unitColRaw[i] = Matte(Hex(pal[k % pal.Length])); unitCol[i] = Lin(unitColRaw[i]);
             }
             unitEdge = new Color32[rec.Units.Count];
             for (int i = 0; i < rec.Units.Count; i++)
