@@ -1115,7 +1115,10 @@ namespace Journal.Viewer
             float fb = feint && ap > 0.39f ? 1 - Ease((ap - 0.39f) / 0.22f) : 1;   // финт: с 0,39 круга всё возвращается назад
             float apb = feint ? Mathf.Min(ap, 0.39f) : ap;
             if (m.Atk && ap >= 0) { oy -= m.Ap < 0 && ap > 0.3f && ap < 0.55f ? 0.06f : 0;   // Б2: выпад к противнику уже в X/Y движка (Г78)
-                 if (m.Ap >= 0) oy -= (feint ? 0.07f : bash ? 0.4f : 0.16f) * (ap < 0.3f || ap > 0.62f ? 0 : ap < 0.43f ? Ease((ap - 0.3f) / 0.13f) : 1 - Ease((ap - 0.43f) / 0.19f));   // поединок: шаг в удар, в такт ему
+                 float stepIn = feint ? 0.07f : bash ? 0.4f : 0.16f;
+                 // дистанция пары теперь по длине оружия отряда (Д6): у кого оружие короче (или бьёт щитом) — шагает в удар настолько, чтобы достать
+                 if (!feint && m.Reach > 0.3f && wk != null) stepIn = Mathf.Clamp(m.Reach - (bash ? 0.76f : 0.42f - men.Get("weapon/" + wk).Y0), stepIn, 1.1f);
+                 if (m.Ap >= 0) oy -= stepIn * (ap < 0.3f || ap > 0.62f ? 0 : ap < 0.43f ? Ease((ap - 0.3f) / 0.13f) : 1 - Ease((ap - 0.43f) / 0.19f));   // поединок: шаг в удар, в такт ему
                  rot += (bash ? -0.45f : wide > 0 ? (m.Kind > 0 && m.Side == 0 ? -0.8f : 0.8f) : kind == "swing" ? (m.Kind > 0 && m.Side == 0 ? -0.5f : 0.5f) : kind == "chop" ? -0.22f : 0.3f) * Twist(apb) * fb; }   // Р3: корпус 15–30° по удару
             if (cheer && !m.Atk) oy -= 0.05f * Mathf.Max(0, Mathf.Sin(t * 9 + ph0 * 6.283f));   // ликуют — подпрыгивают
             // Алекс 30.11.2026: тело от удара в рукопашной не отбрасывает — отлетает щит (Р5)

@@ -612,7 +612,7 @@ namespace Journal.Play
             GmRoster($"добавлен «{name}» ({men:0}) за {Session.Name(side)}", () =>
             {
                 int id = Battle.Movers.Count == 0 ? 1 : Battle.Movers.Max(x => x.P.U.Id) + 1;
-                var u = t.Make(id, name, men, side);
+                var u = t.Make(id, name, men, side); if (u.WeaponLen <= 0) u.WeaponLen = Journal.Art.Kits.WeaponLenOf(tpl, u.Type);
                 var foes = Battle.Movers.Where(x => SideOf(x) != side && Present(x)).ToList();   // лицом к середине чужих
                 double facing = foes.Count == 0 ? (side == 1 ? 0 : 180) : MoveSim.HeadingOf(foes.Average(x => x.P.X) - at.x, foes.Average(x => x.P.Y) - at.y);
                 var m = Battle.Add(u, at.x, at.y, facing);

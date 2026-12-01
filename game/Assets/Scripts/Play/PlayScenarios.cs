@@ -158,6 +158,7 @@ namespace Journal.Play
                     var fp = Formation.Of(t.u, R);
                     double cx = x + fp.Front / 2, cy = y;
                     for (int s = 0; s < 12 && (vert ? Blocked(pb.Geo, cx, cy) : Blocked(pb.Geo, cy, cx)); s++) cy += dir * 20;   // в воде или скалах — сдвинуть назад
+                    if (t.u.WeaponLen <= 0) t.u.WeaponLen = Journal.Art.Kits.WeaponLenOf(t.tpl, t.u.Type);   // Г138 (Д6)
                     var m = vert ? pb.Battle.Add(t.u, cx, cy, facing) : pb.Battle.Add(t.u, cy, cx, facing);
                     pb.Battle.Order(m, new MoveOrder { Kind = OrderKind.Hold });
                     pb.Tpl[m] = t.tpl; pb.StartMen[m] = t.u.Soldiers;
@@ -212,7 +213,8 @@ namespace Journal.Play
 
         static void Add(PlayBattle pb, string tpl, int id, string name, double x, double y, double facing, int side)
         {
-            var m = pb.Battle.Add(Templates.Get(tpl).Make(id, name, 1000, side), x, y, facing);
+            var u0 = Templates.Get(tpl).Make(id, name, 1000, side); if (u0.WeaponLen <= 0) u0.WeaponLen = Journal.Art.Kits.WeaponLenOf(tpl, u0.Type);
+            var m = pb.Battle.Add(u0, x, y, facing);
             pb.Battle.Order(m, new MoveOrder { Kind = OrderKind.Hold });
             pb.Tpl[m] = tpl; pb.StartMen[m] = m.P.U.Soldiers;
         }

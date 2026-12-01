@@ -165,6 +165,7 @@ namespace Journal.Viewer
                 if (u.Status == "fled") { back++; u.Status = "active"; u.Broken = false; }
                 u.FactionId = s.Side.TryGetValue(fac, out var side) ? side : 1;   // движку — сторона, смотрелке — цвет фракции
                 double x = Math.Max(20, Math.Min(s.W - 20, u.MapX / 100 * s.W)), y = Math.Max(20, Math.Min(s.H - 20, u.MapY / 100 * s.H));
+                if (u.WeaponLen <= 0) u.WeaponLen = Journal.Art.Kits.WeaponLenOf(Journal.Art.KitSets.TplOf(s.Look[u0.Id].Kit), u.Type);   // Г138 (Д6)
                 var m = sc.Battle.Add(u, x, y, u.Facing);
                 sc.Units.Add((m, null)); sc.Tpl[m] = Journal.Art.KitSets.TplOf(s.Look[u0.Id].Kit);   // облик — набора отряда (поле kit или угадан)
                 sc.Style[m] = s.Look[u0.Id].Style;                                                   // и его стиля (поле style или угадан)

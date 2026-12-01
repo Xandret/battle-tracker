@@ -58,6 +58,9 @@ namespace Journal.Art
             ["militia_archers"] = "bow", ["archers"] = "bow", ["crossbowmen"] = "crossbow", ["knights"] = "lance", ["elite_cavalry"] = "barded",
         };
         static readonly Dictionary<string, string> LookByType = new Dictionary<string, string> { ["infantry"] = "spear", ["pike"] = "pike", ["archer"] = "bow", ["cavalry"] = "lance" };
+        // Г138 (Д6): длина оружия отряда для движка (Unit.WeaponLen, м вперёд от руки) — по облику: копейщики 1,8 (длина копья в атласе);
+        // остальным 0 — движок берёт по типу (меч 0,9, пика 4,2). Ополчение — вперемешку копья и короткое: оставлено коротким
+        public static double WeaponLenOf(string tpl, string type) => LookOf(tpl, type) == "spear" ? 1.8 : 0;
         public static string LookOf(string tpl, string type) => LookByTpl.TryGetValue(tpl ?? "", out var l) ? l : LookByType.TryGetValue(type ?? "", out var t) ? t : "spear";
 
         // новое оружие держат и бьют, как похожее старое: позы и кисти — от него
