@@ -251,6 +251,7 @@ namespace BattleCore
             // к нему, разворачивается в линию во всю ширину (узость позади — расширяется сразу) и идёт в сшибку всем фронтом; ближе DeployMinM
             // при приказе — сразу в атаку; с фланга (сбоку от его строя) — как есть, колонна остаётся колонной. Числа — черновик до ГМа
             public double DeployM = 80, DeployMinM = 30; public bool DeployWide = true;
+            public bool NoReformInMelee = true;   // Г138: в схватке число колонн не меняется (кроме убыли от потерь)
             public bool NarrowStopAtFoe = false;   // Г138 (проба, выключено): в атаке проход меряется не дальше линии врага. Сжатие перед ударом убирает, но на учебном поле пар «кони вплотную» 256 → 286 тыс., нарушений 645 → 851 тыс. — см. SPEC
             public double DeployViaMinM = 30, DeployViaMaxDeg = 45;   // Г138: точка разворота ближе этого к атакующему или дальше этого в сторону от прямой на цель — не нужна (0 — как было)
             // Г123: перестроение в узость и обратно — места колонн едут к новым не быстрее SlotMorphK хода отряда (не медленнее SlotMorphMin
@@ -332,6 +333,9 @@ namespace BattleCore
             public bool WrapSeekExclusive = true;   // Г144: колонна в охвате не выбирает бойца врага, которого уже выбрала другая
             public bool WrapStayIfFull = false;   // проба Г144: колонна, которой не досталось свободного места у врага, остаётся в линии, а не встаёт в очередь за чужое
             public bool WrapQueueLines = true;   // Г144: лишние колонны в охвате встают линиями друг за другом, а не все на одно место второй линии
+            public bool WrapInnerStand = true, WrapInnerStandHorseOnly = false;   // Г138: колонна против фронта врага, что не бьётся, стоит на своём месте в линии — в охват поодиночке не идёт (HorseOnly — только конница)
+            public bool WrapWindPassable = true;   // Г138: место колонны крыла у врага непроходимо (вода, стена) — она и все дальше по крылу стоят в линии
+            public bool WrapWindFold = true; public bool WrapWindCap = true; public double WrapWindRearShare = 0.5;   // Г138: крыло охвата — не дальше своего фланга и половины тыла врага (там встречает другое крыло); колонна, что уже в охвате и осталась без места (строй врага сузился), встаёт вторым рядом за своим крылом (WrapWindFold); ещё не ходившая — стоит в линии
             public bool WrapWind = true, WrapWindOnly = false; public double WrapWindSpeedK = 2;   // проба Г144: охват крылом — свисающие колонны заходят во фланг вместе, как дверь на петле
             public bool WrapTrail = false;   // проба Г144: колонна в охвате идёт след в след за своей головой (змейкой), а не целиком поворачивается к месту
             public bool WrapEdgeOnly = false;   // проба Г144: в охват идут только колонны с края строя (сплошной ряд от фланга), середина стоит
@@ -383,6 +387,11 @@ namespace BattleCore
             public int SpearLowRanks = 2;   // копьё опущено у стольких передних шеренг (пика — у PikeRanks)
             public double DrawSwordSec = 1.0, LanceBackSec = 5;   // всадник достаёт меч; копьё снова — столько вне боя
             public bool GallopNoStand = false;   // проба: конь на скаку у врага не встаёт — на учебном поле пар «кони вплотную» 178 → 309 тыс., выключено; натиску (Г90) не нужно
+            // Г138, Д6 (Алекс 01.12.2026: «оружие проходит сквозь противника»): дистанция в паре — по длине оружия. Зазор между телами =
+            // PairGapM + PairGapLenK × (длина − WeaponLenFoot); пара стоит на зазоре того, у кого оружие длиннее. Боец с коротким на
+            // свой удар шагает под длинное (шаг длиннее на разницу зазоров, не быстрее StepInMaxMps) и отходит (StepBackMps).
+            // Длины — вперёд от руки: меч 0,9, копьё 1,8 (задаёт отряд, Unit.WeaponLen), пика 4,2. Черновик до ГМа
+            public bool PairByWeapon = true; public double WeaponLenFoot = 0.9, WeaponLenPike = 4.2, WeaponLenHorse = 0.9, PairGapLenK = 0.7, StepInMaxMps = 4, StepBackMps = 2.5;
             public double PairReachM = 1.4;   // достаёт с шагом в удар: зазор PairGapM + шаг StepInM (вместо ReachM)
             public double PairGapM = 0.9, StepInM = 0.4, StepInSec = 0.25, StepBackSec = 0.75;   // прежние выпады по синусоиде (Г78, LungeAmpM) в парах выключены
             public double WindupSec = 0.6, HoldMinSec = 0.17, HoldMaxSec = 0.73, RecoverSec = 0.45;
@@ -433,6 +442,7 @@ namespace BattleCore
             public bool OrphansSpread = false; public int OrphansOverN = 2;
             // Г144: излишек края уходит по строю цепочкой (каждый — на одну колонну вбок, Soldiers.Cascade); TrimBothEdges — колонны
             // убираются с обоих краёв поочерёдно (а не все с правого, после чего весь строй съезжал на полколонны)
+            public bool TrimPairs = true, TrimPairsMeleeOnly = false;   // Г138: фронт сужается парами колонн, по одной с каждого края — места оставшихся не уезжают вбок
             public bool OrphansCascade = true, CascadeHorse = true, TrimBothEdges = false; public double CascadeLinkK = 25;
             // Г86 (Б4): отряд вдали от врага (дальше FarEnemyM от его строя) и от других своих (дальше FarFriendM), не под стрелами
             // (UnderFireSec после последней стрелы по отряду), не бегущий — его бойцы, что у своих мест (ближе RigidSnapM), не в

@@ -372,6 +372,15 @@ static class Polygon
             list.Add(sc);
         }
         {
+            // Г138 (01.12.2026): учебное поле — «Королевская стража» (1000 коней, фронт 300 м) бьёт галопом в голову колонны: 85 колонн из 100
+            // врага перед собой не имеют и сбиваются в кучу
+            var sc = new Scene { Name = "Г138: натиск в узкую цель", Turns = 2, Geo = MoveTests.Open(900, 700), Note = "1000 рыцарей с натиском бьют 150 рыцарей (цель в шесть раз у́же): колонны без врага впереди придерживают коней и заходят во фланг строем, кони не сбиваются в кучу." };
+            sc.Battle = new Battle(sc.Geo, R0, new EngineContext { Rng = new Mulberry32(2032).Next });
+            var pa3 = sc.Fighter("knights", 1, "Синие", 450, 500, 0, faction: 1); var pb3 = sc.Fighter("knights", 2, "Красные", 450, 250, 180, faction: 2, men: 150);
+            sc.Order(pa3, new MoveOrder { Kind = OrderKind.Attack, TargetId = 2, Charge = true }); sc.Order(pb3, new MoveOrder { Kind = OrderKind.Hold });
+            list.Add(sc);
+        }
+        {
             // Г144 (29.11.2026): на учебном поле конница после рубки шла через брод и сбивалась в кучу — 885 пар коней в одной точке
             var sc = new Scene { Name = "Г144: конница через брод", Turns = 5, Geo = MoveTests.Open(1000, 1000), Note = "Ручей поперёк поля, брод 80 м: 800 рыцарей и 1000 пехоты переходят его — сужаются, идут очередью, не сбиваются в кучу." };
             Terrain.PaintRect(sc.Geo.Map, "t", 0, 100, 199, 102, Terrain.Id("water"));
@@ -539,6 +548,13 @@ static class Polygon
     public static string TraceUnit; public static int TraceMan; public static bool TraceCol; public static double TraceNear; public static string DumpFile; public static double DumpEvery, DumpFrom, DumpTo = 1e9;   // след одного бойца по кадрам (зонд smooth --trace [--col])
     // Г122: два своих коня вплотную (капсулы в осях курса пересекаются) — мерило считает пары за кадр
     [ThreadStatic] static SmoothReport curRep;
+    // выгрузка: колонна бойца и её состояние — «колонна;ряд;охват;бьётся;есть противник;сдвинут;пересажен»
+    static string DumpFig(Mover m, Man man)
+    {
+        var st = man.Fig; int k = st == null ? -1 : m.Figs.IndexOf(st);
+        var fg = k >= 0 && k < m.P.Figs.Count ? m.P.Figs[k] : null;
+        return $"{(fg == null ? -1 : fg.File)};{(fg == null ? -1 : fg.Rank)};{(st != null && st.Wrap ? 1 : 0)};{(st != null && st.Fighting ? 1 : 0)};{(man.Foe != null ? 1 : 0)};{(man.Shifted ? 1 : 0)};{(man.Reseat ? 1 : 0)}";
+    }
     static void HorseOverlaps(string scene, Mover m, double now)
     {
         var R = Rules.Base; double L = R.Ranged.HorseLength, Wd = R.Ranged.HorseWidth;
@@ -616,7 +632,7 @@ static class Polygon
                         {
                             foreach (var m in ms) w.WriteLine(FormattableString.Invariant($"#;{now:0.0};{m.P.U.Name};{m.P.X:0};{m.P.Y:0};курс {m.P.Facing:0};приказ {(m.Order == null ? "нет" : m.Order.Kind + " цель " + m.Order.TargetId + " → " + m.Order.X.ToString("0") + "," + m.Order.Y.ToString("0"))};в схватке {(m.InMelee ? 1 : 0)};колонн {m.Cols}/{m.NominalCols};id {m.P.U.Id};бежит {(m.Fleeing ? 1 : 0)}"));
                             foreach (var m in ms) foreach (var man in m.Men.Where(x => x.Alive))
-                            { var h = Soldiers.HomeOf(m, man); w.WriteLine(FormattableString.Invariant($"{now:0.0};{m.P.U.Name};{man.Id};{man.X:0.00};{man.Y:0.00};{man.Facing:0};{h.x:0.00};{h.y:0.00};{(man.WasRigid ? 1 : 0)}")); }
+                            { var h = Soldiers.HomeOf(m, man); w.WriteLine(FormattableString.Invariant($"{now:0.0};{m.P.U.Name};{man.Id};{man.X:0.00};{man.Y:0.00};{man.Facing:0};{h.x:0.00};{h.y:0.00};{(man.WasRigid ? 1 : 0)};{DumpFig(m, man)}")); }
                         }
                     foreach (var m in ms)
                     {

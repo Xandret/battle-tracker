@@ -21,6 +21,7 @@ namespace BattleCore
         public bool OnMap;
         public double MapX = 50, MapY = 50, Facing, TokenScale = 1;
         public double MovedM, RunUpM, Range;
+        public double WeaponLen;              // Г138 (Д6): длина оружия вперёд от руки, м (0 — по типу отряда: Men.WeaponLenFoot, WeaponLenPike, WeaponLenHorse)
         public int Ranks;                     // выбранное построение — глубина строя в шеренгах (0 — по правилам стола для типа), Г101
         public string Shape = "";             // Г106: форма строя — "" или line (линия, глубина по Ranks), wedge (клин), crescent (полумесяц), square (каре), circle (круг)
         public bool Open;                     // Г106: ряды разомкнуты — шаг в строю ×Move.OpenK, глубина шеренги ×Move.OpenDepthK

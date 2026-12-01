@@ -140,8 +140,11 @@ static class BattleTests
             {
                 var u = m.P.U;
                 var lay = Formation.Layout(u, 10, R);
-                True(m.P.Figs.Count == lay.Count && m.Figs.Count == lay.Count, $"«{u.Name}»: фигурок {m.P.Figs.Count}, тел {m.Figs.Count}, по численности {lay.Count}");
-                True(Math.Abs(m.P.Fp.Front - Formation.Of(u, R).Front) < 1e-9, $"«{u.Name}»: фронт {m.P.Fp.Front} м, у фишки {Formation.Of(u, R).Front} м");
+                // Г138: фронт сужается парами колонн (Men.TrimPairs) — при нечётной убыли строй на одну колонну шире фишки, пока не уйдёт вторая
+                int rowsF = m.P.Figs.Count == 0 ? 1 : m.P.Figs.Max(q => q.Rank) + 1, more = m.P.Figs.Count - lay.Count; double colW = m.P.Figs.Count == 0 ? 0 : m.P.Figs.Max(q => q.Width);
+                True(m.Figs.Count == m.P.Figs.Count && more >= 0 && more <= (R.Men.TrimPairs ? rowsF : 0), $"«{u.Name}»: фигурок {m.P.Figs.Count}, тел {m.Figs.Count}, по численности {lay.Count}");
+                double dF = m.P.Fp.Front - Formation.Of(u, R).Front;
+                True(dF > -1e-9 && dF <= (R.Men.TrimPairs ? colW : 0) + 1e-9, $"«{u.Name}»: фронт {m.P.Fp.Front} м, у фишки {Formation.Of(u, R).Front} м");
             }
             True(b.Fallen.Count > 0 && b.P.U.Soldiers < 1000, $"ополчение потеряло {1000 - b.P.U.Soldiers:0}, упало фигурок {b.Fallen.Count}");
         });

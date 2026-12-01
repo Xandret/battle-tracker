@@ -155,6 +155,7 @@ namespace BattleCore
         public double OutOfMeleeSince = double.NaN;   // Г138: с какого времени отряд вне схватки (копья конницы возвращаются)
         public double DebtSince = double.NaN;   // Г138: с какого времени долг стола ждёт ударов (Men.PairDebtSec)
         public bool TrimFlip;   // Г144: с какого края убрана последняя нечётная колонна
+        public double PairGap;   // Г138 (Д6): зазор, на котором отряд держит противника в паре (Soldiers.PairGapOf; ставит бой каждый шаг)
         public bool Hurry;   // Г138: враг ближе Move.HurryWheelNearM и отряд не в схватке — поворачивает быстро (Battle ставит раз в полсекунды)
         public double WrapAdmitT = double.NegativeInfinity;   // Г144: когда в охват ушла последняя пара колонн (часы боя)
         public bool Gallop;                      // Г126: последний разбег натиска — отряд идёт галопом (ставит Step)
@@ -918,6 +919,10 @@ namespace BattleCore
             if (M.MenBodies && M.NarrowTolShare > 0 && want < m.Cols && want > m.Cols * (1 - M.NarrowTolShare)) want = m.Cols;
             if (!deploy && M.MenBodies && want > m.Cols && want < m.NominalCols && (want - m.Cols < 2 || m.NarrowSince < M.NarrowWidenSec)) want = m.Cols;
             if (!deploy && M.MenBodies && want > m.Cols && m.NarrowSince < M.NarrowWidenSec) want = m.Cols;
+            // Г138: в схватке строй не перестраивается — ни шире, ни у́же: колонна, пойманная в броде, бьётся колонной. Раньше с новым
+            // приказом «атаковать» она разом раздвигалась с 15 до 98 колонн под ударом — тысяча коней пересаживалась сквозь друг друга
+            // (учебное поле, «Конница Дарлтонов», 120-я с: 35–57 тыс. пар «кони вплотную» за 15 с)
+            if (M.NoReformInMelee && m.InMelee) want = Math.Min(m.Cols, m.NominalCols);
             if (want != m.Cols) { SetCols(m, want); m.NarrowSince = 0; m.NarrowFriend = want < m.NominalCols && wantFriend; }
             if (M.SplitAround && M.MenBodies && M.SlotMorphK > 0 && m.Figs.Count == n) SplitAround(m, m.Cols == m.NominalCols, s, tail, r);
         }

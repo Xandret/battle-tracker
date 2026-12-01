@@ -630,7 +630,8 @@ namespace BattleCore
             double standM = MR.Pairs ? MR.PairGapM : MR.EnemyStandM;
             if (standM > 0)
             {
-                double zoc = standM + MR.EnemyStandSlowM;
+                double maxStand = standM; if (MR.Pairs) foreach (var mv in ms) if (mv.PairGap > maxStand) maxStand = mv.PairGap;
+                double zoc = maxStand + MR.EnemyStandSlowM;
                 for (int i = 0; i < c; i++)
                 {
                     if (tRigid[i] || tM[i].Fleeing || (tFlag[i] & (16 | 32)) != 0) continue;
@@ -641,10 +642,12 @@ namespace BattleCore
                     if (MR.Pairs && MR.StepInM > 0 && !double.IsNaN(mn.StT0) && mn.StTarget != null && mn.StTarget.Alive)
                     {
                         double now = tM[i].Now, lx = mn.StTarget.X - tX[i], ly = mn.StTarget.Y - tY[i], ll = Math.Sqrt(lx * lx + ly * ly);
-                        if (ll > 1e-6 && ll < 6)
+                        // Д6: шаг в удар у бойца с коротким оружием против длинного длиннее — под копьё и обратно
+                        double stM = mn.StStep > 0 ? mn.StStep : MR.StepInM, stIn = mn.StStepSec > 0 ? mn.StStepSec : MR.StepInSec, stBack = mn.StBackSec > 0 ? mn.StBackSec : MR.StepBackSec;
+                        if (ll > 1e-6 && ll < 6 + stM)
                         {
-                            if (now >= mn.StT1 - MR.StepInSec && now < mn.StT1) { double v = MR.StepInM / MR.StepInSec; vx += lx / ll * v; vy += ly / ll * v; lunge = MR.StepInM; }
-                            else if (now >= mn.StT1 && now < mn.StT1 + MR.StepBackSec) { double v = MR.StepInM / MR.StepBackSec; vx -= lx / ll * v; vy -= ly / ll * v; lunge = MR.StepInM * (1 - (now - mn.StT1) / MR.StepBackSec); }
+                            if (now >= mn.StT1 - stIn && now < mn.StT1) { double v = stM / stIn; vx += lx / ll * v; vy += ly / ll * v; lunge = stM; }
+                            else if (now >= mn.StT1 && now < mn.StT1 + stBack) { double v = stM / stBack; vx -= lx / ll * v; vy -= ly / ll * v; lunge = stM * (1 - (now - mn.StT1) / stBack); }
                         }
                     }
                     if (vx * vx + vy * vy < 1e-4) { tDvx[i] = vx; tDvy[i] = vy; continue; }
@@ -665,10 +668,11 @@ namespace BattleCore
                                 if ((tFlag[j] & 32) != 0 || tM[j].Fleeing || RelOf(i, j) != Rel.Enemy) continue;
                                 if (Math.Abs(tMan[i].Z - tMan[j].Z) > tStepM) continue;
                                 double gap = Dist(i, xi, yi, j, tX[j], tY[j], out double nx, out double ny);   // n — от врага ко мне
-                                if (gap > zoc) continue;
+                                double standP = MR.Pairs ? Math.Max(tM[i].PairGap, tM[j].PairGap) : standM;   // Д6: пара стоит на зазоре того, у кого оружие длиннее
+                                if (gap > standP + MR.EnemyStandSlowM) continue;
                                 double closing = -(vx * nx + vy * ny);
                                 if (closing <= 0) continue;
-                                double st = Math.Max(0.05, standM - lunge);
+                                double st = Math.Max(0.05, standP - lunge);
                                 double lim = gap <= st ? 0 : (gap - st) / MR.EnemyStandSlowM * MR.EnemyStandMps;
                                 if (closing > lim) { vx += nx * (closing - lim); vy += ny * (closing - lim); }
                             }

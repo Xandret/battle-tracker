@@ -46,6 +46,7 @@ namespace BattleCore
         // Г138: свой удар — с начала замаха StT0 до конца возврата StT2 (касание StT1, оружие на цели до StTh); NaN — удара нет.
         // StKind: 0 колющий, 1 рубящий, 2 сверху; StSide: 0 слева, 1 справа; StZone: 0 голова, 1 корпус, 2 ноги;
         // StOut: 1 мимо, 2 на щит, 3 отбит оружием, 4 на доспех, 5 ранен, 6 пал. StDone — касание уже было
+        public double StStep, StStepSec, StBackSec;   // Г138 (Д6): шаг в удар — на сколько, за сколько до касания и за сколько назад (0 — Men.StepInM, StepInSec, StepBackSec)
         public Man StTarget; public double StT0 = double.NaN, StT1, StTh, StT2; public byte StKind, StSide, StZone, StOut; public bool StDone;
         // входящий удар (тот же, что у бьющего): кто, касание, конец удержания, исход, сторона, вид, зона — защитнику вынести щит или оружие
         public Man InFrom; public double InT1 = double.NaN, InTh; public byte InOut, InSide, InKind, InZone;
@@ -110,6 +111,14 @@ namespace BattleCore
         static Rules.FormationR Grid(Unit u, Rules r) => Formation.For(u, r);   // Г106: с разомкнутыми рядами — шаг и глубина шире
         // Г87: тел на men человек при k человек в теле; полудлина капсулы тела вдоль колонны (конь — своя, плюс k − 1 рядов)
         internal static int BodiesOf(double men, int k) => (int)Math.Ceiling(Math.Max(0, Math.Round(men)) / Math.Max(1, k));
+        // Г138 (Д6): зазор между телами, на котором боец отряда держит противника, — по длине оружия
+        public static double PairGapOf(Unit u, Rules r)
+        {
+            var MR = r.Men;
+            if (!MR.PairByWeapon) return MR.PairGapM;
+            double len = u.WeaponLen > 0 ? u.WeaponLen : Units.IsPike(u) ? MR.WeaponLenPike : BattleMap.IsHorse(u) ? MR.WeaponLenHorse : MR.WeaponLenFoot;
+            return MR.PairGapM + Math.Max(0, len - MR.WeaponLenFoot) * MR.PairGapLenK;
+        }
         internal static double BodyHalf(Mover m, Rules r) => BodyHalf(m, r, m.BodyK);   // самое длинное тело отряда
         internal static double BodyHalf(Mover m, Rules r, int men)   // тело из men человек (остаток короче)
         {
