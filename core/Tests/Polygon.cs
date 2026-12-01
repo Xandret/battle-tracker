@@ -364,6 +364,14 @@ static class Polygon
             list.Add(sc);
         }
         {
+            // Г138 (30.11.2026): учебное поле, 285-я с — «Пехота Арнора» стоит боком к идущей на неё «Пехоте Дарлтонов» (87° от курса, 140 м)
+            var sc = new Scene { Name = "Г138: встреча углом", Turns = 2, Geo = MoveTests.Open(800, 800), Note = "Линия пехоты атакует врага, что идёт на неё сбоку под прямым углом: успевает довернуться фронтом, бьётся всей линией, а не концом." };
+            sc.Battle = new Battle(sc.Geo, R0, new EngineContext { Rng = new Mulberry32(2031).Next });
+            var pa2 = sc.Fighter("infantry", 1, "Синие", 488, 401, 34, faction: 1); var pb2 = sc.Fighter("infantry", 2, "Красные", 375, 316, 139, faction: 2);
+            sc.Order(pa2, new MoveOrder { Kind = OrderKind.Attack, TargetId = 2 }); sc.Order(pb2, new MoveOrder { Kind = OrderKind.Attack, TargetId = 1 });
+            list.Add(sc);
+        }
+        {
             // Г144 (29.11.2026): на учебном поле конница после рубки шла через брод и сбивалась в кучу — 885 пар коней в одной точке
             var sc = new Scene { Name = "Г144: конница через брод", Turns = 5, Geo = MoveTests.Open(1000, 1000), Note = "Ручей поперёк поля, брод 80 м: 800 рыцарей и 1000 пехоты переходят его — сужаются, идут очередью, не сбиваются в кучу." };
             Terrain.PaintRect(sc.Geo.Map, "t", 0, 100, 199, 102, Terrain.Id("water"));
@@ -596,8 +604,11 @@ static class Polygon
                     last = t; double now = clock + t;
                     if (DumpEvery > 0 && DumpFile != null && Math.Abs(now - Math.Round(now / DumpEvery) * DumpEvery) < 0.099 && now >= DumpFrom && now <= DumpTo)
                         using (var w = System.IO.File.AppendText(DumpFile))
+                        {
+                            foreach (var m in ms) w.WriteLine(FormattableString.Invariant($"#;{now:0.0};{m.P.U.Name};{m.P.X:0};{m.P.Y:0};курс {m.P.Facing:0};приказ {(m.Order == null ? "нет" : m.Order.Kind + " цель " + m.Order.TargetId + " → " + m.Order.X.ToString("0") + "," + m.Order.Y.ToString("0"))};в схватке {(m.InMelee ? 1 : 0)};колонн {m.Cols}/{m.NominalCols};id {m.P.U.Id};бежит {(m.Fleeing ? 1 : 0)}"));
                             foreach (var m in ms) foreach (var man in m.Men.Where(x => x.Alive))
                             { var h = Soldiers.HomeOf(m, man); w.WriteLine(FormattableString.Invariant($"{now:0.0};{m.P.U.Name};{man.Id};{man.X:0.00};{man.Y:0.00};{man.Facing:0};{h.x:0.00};{h.y:0.00};{(man.WasRigid ? 1 : 0)}")); }
+                        }
                     foreach (var m in ms)
                     {
                         var u = m.P.U; bool horse = BattleMap.IsHorse(u);

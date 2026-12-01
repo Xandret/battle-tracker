@@ -175,6 +175,16 @@ namespace BattleCore
             // что уже бьётся с другим врагом или у кого враг ближе EngageM и ближе цели, бьёт его — цель подождёт
             var near = Shooter(m) ? null : NearFoe(m, A.EngageM);
             if (near != null && target != null && near != target && FightOf(m, near) == null && Gap(m, near) >= Gap(m, target)) near = null;
+            // Г138 (Алекс 30.11.2026): враг сбоку — не цель, пока до своей цели ближе по времени: длинная линия доворачивает к нему дольше,
+            // чем идёт (на учебном поле «Пехота Арнора» бросала цель перед фронтом ради врага под 106° в сотне метров и встречала его
+            // концом линии). Того, кто сам идёт на отряд, и того, с кем уже бьётся, это не касается; чтобы не метаться, уже взятая цель
+            // меняется только при выигрыше в SwitchK раз
+            if (A.TurnAware && near != null && target != null && near != target && FightOf(m, near) == null && !Coming(near, m) && Sees(f, target))
+            {
+                double sn = ReachSec(m, near), st = ReachSec(m, target);
+                bool onNear = m.Order != null && m.Order.Kind == OrderKind.Attack && m.Order.TargetId == near.P.U.Id;
+                if (sn * (onNear ? 1 : A.SwitchK) > st * (onNear ? A.SwitchK : 1)) near = null;
+            }
             if (near == null && target != null && !Sees(f, target)) return SeekLastSeen(m, target);
             if (near == null && t.Engaging && target != null && m.Order != null && m.Order.Kind == OrderKind.Attack && m.Order.TargetId == target.P.U.Id) return null;
             // по пути — враг рядом: рубящий бьёт того, кто ближе EngageM; стрелок стреляет по тому, кто в дальности
@@ -350,6 +360,15 @@ namespace BattleCore
             return (foe.P.X + dx / l * dist, foe.P.Y + dy / l * dist);
         }
         // видимые стороне отряда враги на поле
+        // Г138: через сколько секунд отряд встретит врага фронтом — дойти (край до края, маршем) и довернуться к нему
+        double ReachSec(Mover m, Mover e)
+        {
+            double g = Gap(m, e), diff = Math.Abs(MoveSim.AngleDiff(m.P.Facing, MoveSim.HeadingOf(e.P.X - m.P.X, e.P.Y - m.P.Y)));
+            if (diff > R.Move.AboutFaceDeg) diff = 0;   // кругом — каждый на месте, за секунду
+            bool was = m.Hurry; m.Hurry = R.Move.HurryWheel && g <= R.Move.HurryWheelNearM;
+            double rate = MoveSim.WheelRate(m, R); m.Hurry = was;
+            return g / Math.Max(0.1, BattleMap.UnitSpeed(m.P.U, R) / R.Move.TurnSec) + diff / Math.Max(1e-6, rate);
+        }
         // Враг, что не ждёт: тот, с кем отряд уже рубится (ближайший из таких), иначе ближайший не бегущий в пределах within (край до края)
         Mover NearFoe(Mover m, double within)
         {
@@ -359,6 +378,7 @@ namespace BattleCore
                 var fi = FightOf(m, e); bool fight = fi != null && !fi.Over && fi.Of(m).Engaged > 0;
                 double g = Gap(m, e);
                 if (!fight && (g > within || e.Fleeing)) continue;
+                if (!fight && R.Ai.TurnAware) g = ReachSec(m, e);   // Г138: из тех, с кем ещё не бьётся, — до кого быстрее дойти и довернуться
                 if (fight && !bf || fight == bf && g < bg) { best = e; bg = g; bf = fight; }
             }
             return best;

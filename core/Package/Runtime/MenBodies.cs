@@ -659,7 +659,10 @@ namespace BattleCore
                             if (o == -1 || o == own) continue;
                             for (int j = gHead[k]; j >= 0; j = gNext[j])
                             {
-                                if (tMi[j] < 0 || tMi[j] == own || (tFlag[j] & 32) != 0 || tM[j].Fleeing || RelOf(i, j) != Rel.Enemy) continue;
+                                if (tMi[j] < 0 || tMi[j] == own) continue;
+                                double ex = tX[j] - xi, ey = tY[j] - yi;
+                                if (ex * ex + ey * ey > reach * reach) continue;   // дешёвый отсев до проверки стороны и точного зазора
+                                if ((tFlag[j] & 32) != 0 || tM[j].Fleeing || RelOf(i, j) != Rel.Enemy) continue;
                                 if (Math.Abs(tMan[i].Z - tMan[j].Z) > tStepM) continue;
                                 double gap = Dist(i, xi, yi, j, tX[j], tY[j], out double nx, out double ny);   // n — от врага ко мне
                                 if (gap > zoc) continue;
