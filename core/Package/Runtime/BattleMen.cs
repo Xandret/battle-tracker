@@ -185,7 +185,8 @@ namespace BattleCore
             // пики (Г90): острия на PikeTipM впереди первой шеренги, задние шеренги достают через головы своих
             double pikeMax = 0;
             for (int mi = 0; mi < nm; mi++) if (any[mi] && pike[mi]) pikeMax = Math.Max(pikeMax, MR.PikeTipM + (MR.PikeRanks - 1) * rankD[mi]);
-            double cosFront = Math.Cos(R.Sectors.FrontMax * Math.PI / 180);
+            double cosFront = Math.Cos(R.Sectors.FrontMax * Math.PI / 180), cosPike = Math.Cos(MR.PikeConeDeg * Math.PI / 180);
+            bool pikeLen = MR.Pairs && MR.PikeByLength;
             for (int i = 0; i < c; i++)
             {
                 var man = mgMan[i]; int xi = mgMover[i]; var x = Movers[xi];
@@ -213,9 +214,14 @@ namespace BattleCore
                             double reachP = MR.Pairs && (x.ChargeReady || Movers[yj].ChargeReady) ? Math.Min(reach, MR.ReachM) : reach + padXY;   // Д6: с длинным оружием пара стоит дальше — достают друг друга с этой дистанции
                             bool can = gap <= reachP;
                             double dl = Math.Sqrt(dx * dx + dy * dy);
+                            // Д10: пики по длине — прибавка «до линии остриёв» остаётся только натиску (конь встаёт у остриёв, Г90)
+                            bool tips = !pikeLen || x.ChargeReady || Movers[yj].ChargeReady;
+                            // пикинёр достаёт дальше меча только пикой: она опущена у первых PikeRanks шеренг и бьёт вперёд, не дальше
+                            // PikeConeDeg от курса строя
+                            if (can && !tips && pike[xi] && gap > reach) can = man.Row < MR.PikeRanks && dl > 1e-9 && (dx * mgUx[i] + dy * mgUy[i]) / dl >= cosPike;
                             // пика — только вперёд: враг в пределах FrontMax от курса пикинёра; чья пика достаёт — с тем и бьётся (у острия)
-                            if (!can && extra > 0 && gap <= reachP + extra) can = dl > 1e-9 && (dx * mgUx[i] + dy * mgUy[i]) / dl >= cosFront;
-                            if (!can && extraJ > 0 && gap <= reachP + extraJ) can = dl > 1e-9 && (-dx * mgUx[j] - dy * mgUy[j]) / dl >= cosFront;
+                            if (!can && tips && extra > 0 && gap <= reachP + extra) can = dl > 1e-9 && (dx * mgUx[i] + dy * mgUy[i]) / dl >= cosFront;
+                            if (!can && tips && extraJ > 0 && gap <= reachP + extraJ) can = dl > 1e-9 && (-dx * mgUx[j] - dy * mgUy[j]) / dl >= cosFront;
                             if (!can) continue;
                             if (WallBetween(man.X, man.Y, oj.X, oj.Y)) continue;   // Г127: сквозь стену не бьются
                             if (mgMan[j] == man.Foe) { best = j; bestGap = gap; keep = true; break; }   // держится за своего
@@ -368,8 +374,9 @@ namespace BattleCore
                 {
                     double dl0 = JsMath.Hypot(d.X - a.X, d.Y - a.Y);
                     double padW = Math.Max(0, Math.Max(am.PairGap, tm.PairGap) - MR.PairGapM);
-                    double reach = MR.PairReachM + padW + (ba.pike && a.Row < MR.PikeRanks ? MR.PikeTipM + a.Row * ba.rankD : 0);
-                    if (bd.pike && d.Row < MR.PikeRanks) reach = Math.Max(reach, MR.PairReachM + padW + MR.PikeTipM + d.Row * bd.rankD);
+                    bool tipsS = !MR.PikeByLength || am.ChargeReady || tm.ChargeReady;   // Д10: пики по длине — без прибавки по ряду
+                    double reach = MR.PairReachM + padW + (tipsS && ba.pike && a.Row < MR.PikeRanks ? MR.PikeTipM + a.Row * ba.rankD : 0);
+                    if (tipsS && bd.pike && d.Row < MR.PikeRanks) reach = Math.Max(reach, MR.PairReachM + padW + MR.PikeTipM + d.Row * bd.rankD);
                     if (dl0 - ba.rad - ba.half - bd.rad - bd.half > reach + 0.5) reachOk = false;
                 }
                 if (!reachOk) { a.StOut = 1; if (d != null && d.InFrom == a) d.InOut = 1; continue; }   // цель пала или отошла — мимо
@@ -399,6 +406,17 @@ namespace BattleCore
                 // очередь в паре: противник замахнулся на меня или держит оружие на мне — жду конца удержания; сцепка — жду её конца
                 if (!double.IsNaN(d.StT0) && d.StTarget == a && t < d.StTh) { a.NextSwing = d.StTh + 0.05 + 0.2 * h1; continue; }
                 if (!double.IsNaN(a.LockUntil) && t < a.LockUntil) { a.NextSwing = a.LockUntil + 0.05 + 0.2 * h1; continue; }
+                // Д10: противник сейчас дальше, чем достанет оружие с шагом (отошёл после своего удара), — замах не начинается
+                {
+                    var dmv0 = MoverOfMan(d, dm);
+                    if (dmv0 != null && bodyOf.TryGetValue(am, out var b0) && bodyOf.TryGetValue(dmv0, out var b1))
+                    {
+                        double gapNow = JsMath.Hypot(d.X - a.X, d.Y - a.Y) - b0.rad - b0.half - b1.rad - b1.half;
+                        if (gapNow > MR.PairReachM + Math.Max(0, Math.Max(am.PairGap, dmv0.PairGap) - MR.PairGapM) + 0.5 && !am.ChargeReady && !dmv0.ChargeReady) { a.NextSwing = t + 0.15 + 0.2 * h1; continue; }
+                        // с коротким оружием против длинного: новый замах — только выйдя из-под острия обратно на дистанцию
+                        if (MR.PairByWeapon && dmv0.PairGap > am.PairGap + 0.3 && gapNow < dmv0.PairGap - 0.6 && !am.ChargeReady && !dmv0.ChargeReady) { a.NextSwing = t + 0.15 + 0.2 * h1; continue; }
+                    }
+                }
                 double t0 = Math.Max(t, a.NextSwing);
                 a.StTarget = d; a.StT0 = t0; a.StT1 = t0 + MR.WindupSec; a.StDone = false;
                 // Д6: шаг в удар — свой обычный плюс разница зазоров (под длинное оружие противника), не быстрее StepInMaxMps
