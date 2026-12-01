@@ -865,19 +865,21 @@ namespace Journal.Viewer
         void Pair(ref ManP m, MenFrame m0, MenFrame m1, float t)
         {
             bool has = false; float T0 = 0, T1 = 0, Th = 0, T2 = 0; int si = 0;
-            if (ix0.TryGetValue(m.Id, out int k0) && !float.IsNaN(m0.St[4 * k0]) && t <= m0.St[4 * k0 + 3]) { has = true; T0 = m0.St[4 * k0]; T1 = m0.St[4 * k0 + 1]; Th = m0.St[4 * k0 + 2]; T2 = m0.St[4 * k0 + 3]; si = m0.StI[k0]; }
-            else if (ix1.TryGetValue(m.Id, out int k1) && !float.IsNaN(m1.St[4 * k1]) && t >= m1.St[4 * k1] && t <= m1.St[4 * k1 + 3]) { has = true; T0 = m1.St[4 * k1]; T1 = m1.St[4 * k1 + 1]; Th = m1.St[4 * k1 + 2]; T2 = m1.St[4 * k1 + 3]; si = m1.StI[k1]; }
-            if (has && t >= T0)
+            // до противника: оружие не длиннее этого — и в ударе, и в стойке между ударами
             {
-                int kind = si & 3; float he = kind == 0 ? 0.78f : kind == 1 ? 0.7f : 0.66f;
-                m.Atk = true; m.Kind = (byte)(1 + kind); m.Blow = Mathf.RoundToInt(T1 * 20); m.Out = (byte)(si >> 5 & 7); m.Side = (byte)(si >> 2 & 1);
-                // до противника: оружие в ударе не длиннее этого
                 int foe = ix0.TryGetValue(m.Id, out int kf) && m0.EngFoe != null ? m0.EngFoe[kf] : ix1.TryGetValue(m.Id, out kf) && m1.EngFoe != null ? m1.EngFoe[kf] : -1;
                 if (foe >= 0 && curFi < rec.Men.Count)
                 {
                     var ff = rec.Men[curFi][foe >> 20]; int fid = foe & 0xFFFFF;
                     if (ff != null && 3 * fid + 1 < ff.Xyh.Length && !float.IsNaN(ff.Xyh[3 * fid])) { float fx = ff.Xyh[3 * fid] - m.X, fy = ff.Xyh[3 * fid + 1] - m.Y; m.Reach = Mathf.Sqrt(fx * fx + fy * fy); }
                 }
+            }
+            if (ix0.TryGetValue(m.Id, out int k0) && !float.IsNaN(m0.St[4 * k0]) && t <= m0.St[4 * k0 + 3]) { has = true; T0 = m0.St[4 * k0]; T1 = m0.St[4 * k0 + 1]; Th = m0.St[4 * k0 + 2]; T2 = m0.St[4 * k0 + 3]; si = m0.StI[k0]; }
+            else if (ix1.TryGetValue(m.Id, out int k1) && !float.IsNaN(m1.St[4 * k1]) && t >= m1.St[4 * k1] && t <= m1.St[4 * k1 + 3]) { has = true; T0 = m1.St[4 * k1]; T1 = m1.St[4 * k1 + 1]; Th = m1.St[4 * k1 + 2]; T2 = m1.St[4 * k1 + 3]; si = m1.StI[k1]; }
+            if (has && t >= T0)
+            {
+                int kind = si & 3; float he = kind == 0 ? 0.78f : kind == 1 ? 0.7f : 0.66f;
+                m.Atk = true; m.Kind = (byte)(1 + kind); m.Blow = Mathf.RoundToInt(T1 * 20); m.Out = (byte)(si >> 5 & 7); m.Side = (byte)(si >> 2 & 1);
                 m.Ap = t < T1 ? 0.45f * (t - T0) / Mathf.Max(0.05f, T1 - T0) : t < Th ? 0.45f + (he - 0.45f) * (t - T1) / Mathf.Max(0.02f, Th - T1) : he + (1 - he) * Mathf.Clamp01((t - Th) / Mathf.Max(0.05f, T2 - Th));
             }
             bool inc = false; float iT1 = 0, iTh = 0; int ii = 0;
@@ -1051,6 +1053,7 @@ namespace Journal.Viewer
                 var W = hb == "lance" || PW == null ? PW : draw < 1 ? new[] { 0.24f, 0.12f - 0.18f * Ease(draw), 2.2f - 1.9f * Ease(draw), 1, 0.2f + 0.45f * Ease(draw) } : new[] { 0.22f, -0.06f, 0.3f, 1, 0.65f };
                 if (hb == "lance") { if (run) W = new[] { 0.2f, 0.25f + (m.Atk ? ThrustOff(ap) : 0), -0.04f, 1, 1 }; }
                 else if (m.Atk && W != null) { var (r2, sy2) = SwingAng(ap); W = new[] { 0.22f, -0.08f, r2, 1, sy2 }; if (ap > 0.3f && ap < 0.56f) Smear(Mr, hw, "swing", hb, ap, W, col); }
+                if (m.Reach > 0.3f && W != null) W = Stop(W, hw, 0, m.Reach - StopAt(m.Atk ? ap : -1, hb == "lance" ? "thrust" : "swing", m.Out, hb == "lance" ? 0.75f : 0.45f), 0.5f);
                 Flat(kit, R0, Mr, 0, hw, W, PSh, 0, 0, 0, false, false, true, col, Vector4.zero);
                 if (!rec.MenMelee && m.Atk && ap >= 0.42f && ap < 0.5f) sparks.Add((m.X, m.Y, m.Face, hb == "lance" ? -2.6f : -0.75f, ap));
                 return;
@@ -1109,22 +1112,19 @@ namespace Journal.Viewer
             if (m.Atk && wpn != null && W2 != null)
             {
                 var Wb = W2; W2 = StrikeW(kind, wb, ap, Wb, m.Kind > 0 ? m.Side : 1);
-                // оружие не проходит сквозь цель: вперёд — не дальше противника; на щит и на оружие — раньше, мимо — недолёт
-                if (m.Reach > 0.3f && ap > 0.33f)
-                {
-                    var wp = men.Get("weapon/" + wpn);
-                    float stop = m.Out == 2 ? 0.46f : m.Out == 3 ? 0.55f : m.Out == 1 ? 0.3f : 0.17f;
-                    float ext = -(oy + W2[1]) - wp.Y0 * W2[4] * Mathf.Max(0, Mathf.Cos(W2[2]));
-                    float over = ext - (m.Reach - stop);
-                    if (over > 0) W2 = new[] { W2[0], W2[1] + over, W2[2], W2[3], W2[4] };
-                }
-                if (ap > 0.3f && ap < 0.56f) Smear(Mm, wpn, kind, wb, ap, Wb, col);
+                if (ap > 0.3f && ap < 0.56f && !(m.Reach > 0.3f && kind == "thrust")) Smear(Mm, wpn, kind, wb, ap, Wb, col);   // след выпада у цели не рисуем: он прошёл бы сквозь неё
                 if (!rec.MenMelee && ap >= 0.42f && ap < 0.5f) sparks.Add((m.X, m.Y, m.Face, kind == "thrust" ? (wb == "pike" ? -3.7f : Thrust(wb) ? -1.35f : -0.85f) : -0.75f, ap));
             }
             else if ((guard && Sh == null || m.WPar && m.Parry >= 0) && W2 != null && !Thrust(wb)) W2 = Mix(W2, new[] { 0.08f, -0.3f, -1.15f, 1, 0.7f }, m.WPar && m.Parry >= 0 ? 1 : Ease(m.Brace));   // без щита — оружие поперёк, принять удар
             else if (cheer && W2 != null) W2 = new[] { W2[0], W2[1] - 0.05f, W2[2] * 0.3f - 0.1f, 1, Mathf.Min(W2[4], 0.3f) + 0.08f * Mathf.Sin(t * 9 + ph0 * 6.283f) };   // вскинули оружие
             else if (W2 != null && m.Mel && !m.Atk) W2 = new[] { W2[0], W2[1] + 0.03f * Mathf.Sin(t * 2.9f + ph0 * 5), W2[2] + 0.1f * Mathf.Sin(t * 3.4f + ph0 * 6.283f), W2[3], W2[4] };   // Р9: остриё ходит
             else if (W2 != null && step != 0) W2 = new[] { W2[0], W2[1], W2[2] + 0.03f * step, W2[3], W2[4] };
+            // оружие не проходит сквозь противника (Алекс 01.12.2026) — ни в ударе, ни в стойке: остриё не дальше, чем «до врага минус запас»
+            if (m.Reach > 0.3f && W2 != null && wpn != null)
+            {
+                bool lng = Thrust(wb) || wb == "halberd" || wb == "naginata";
+                W2 = Stop(W2, wpn, oy, m.Reach - StopAt(m.Atk ? ap : -1, kind, m.Out, lng ? 0.75f : 0.45f), lng ? 0.5f : 0.25f);
+            }
             // плоский боец (В18); стрелок в рукопашной держит запасное оружие одной рукой
             float sway = walking && !m.Atk ? (m.Sp > 2.6f ? 0.11f : 0.07f) * step : 0;
             Flat(kit, bas.T(ox, oy), Mm, sway, wpn, wpn != null ? W2 : null, Sh, st, bowSt, xb, raise, false, false, col, Vector4.zero);
@@ -1150,6 +1150,39 @@ namespace Journal.Viewer
             var (r2, s2) = SwingAng(ap); return new[] { 0.22f, -0.08f, r2, 1, s2 };
         }
         // след удара: три полупрозрачные копии оружия на 0,03 круга позади — ярче всего в миг удара (ap ≈ 0,43)
+        // Запас до противника, м, по доле удара: в стойке rest; колющий — отводит остриё ещё на 0,2, выпад до цели, держит, возврат
+        // (остриё длинного оружия всё время упирается в этот предел, так что он и есть движение выпада); прочие — у цели только в миг удара.
+        // У цели: у тела 0,17; на щите 0,46; на отбившем оружии 0,55; мимо — недолёт 0,3
+        static float StopAt(float ap, string kind, int outc, float rest)
+        {
+            if (ap < 0) return rest;
+            float hit = outc == 2 ? 0.46f : outc == 3 ? 0.55f : outc == 1 ? 0.3f : 0.17f;
+            if (kind == "thrust")
+            {
+                float back = rest + 0.2f;
+                if (ap < 0.13f) return rest + 0.2f * EaseOut(ap / 0.13f);
+                if (ap < 0.33f) return back;
+                if (ap < 0.45f) return back + (hit - back) * ((ap - 0.33f) / 0.12f);
+                if (ap < 0.78f) return hit;
+                return hit + (rest - hit) * Ease((ap - 0.78f) / 0.22f);
+            }
+            if (ap < 0.33f) return rest;
+            if (ap < 0.45f) return rest + (hit - rest) * ((ap - 0.33f) / 0.12f);
+            if (ap < 0.7f) return hit;
+            return hit + (rest - hit) * Ease((ap - 0.7f) / 0.3f);
+        }
+        // Оружие вперёд не дальше lim (м от бойца): сначала рука уходит назад (не больше back), остальное — древко круче к земле
+        // (сверху оно короче; не меньше 0,4 своей длины)
+        float[] Stop(float[] W, string wpn, float oy, float lim, float back)
+        {
+            var wp = men.Get("weapon/" + wpn);
+            float c = Mathf.Max(0, Mathf.Cos(W[2])), len = -wp.Y0 * c;
+            float over = -(oy + W[1]) + len * W[4] - lim;
+            if (over <= 0 || len < 0.05f) return W;
+            float b = Mathf.Min(over, back), sy = Mathf.Max(Mathf.Min(W[4], 0.4f), W[4] - (over - b) / len);
+            b += Mathf.Max(0, over - b - (W[4] - sy) * len);   // не хватило укорочения — рука ещё назад
+            return new[] { W[0], W[1] + b, W[2], W[3], sy };
+        }
         void Smear(Aff Mm, string wpn, string kind, string wb, float ap, float[] Wb, Color32 col)
         {
             var p = men.Get("weapon/" + wpn);
