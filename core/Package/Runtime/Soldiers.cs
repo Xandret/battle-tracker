@@ -111,6 +111,13 @@ namespace BattleCore
         static Rules.FormationR Grid(Unit u, Rules r) => Formation.For(u, r);   // Г106: с разомкнутыми рядами — шаг и глубина шире
         // Г87: тел на men человек при k человек в теле; полудлина капсулы тела вдоль колонны (конь — своя, плюс k − 1 рядов)
         internal static int BodiesOf(double men, int k) => (int)Math.Ceiling(Math.Max(0, Math.Round(men)) / Math.Max(1, k));
+        // Г138: есть ли у бойцов отряда щит (исход удара «на щит», рисунок)
+        public static bool HasShield(Unit u, Rules r)
+        {
+            if (u.Shield >= 0) return u.Shield > 0;
+            var MR = r.Men;
+            return Units.IsPike(u) ? MR.ShieldPike : u.Type == "archer" || u.Weapon == "ranged" ? MR.ShieldArcher : BattleMap.IsHorse(u) ? MR.ShieldHorse : MR.ShieldFoot;
+        }
         // Г138 (Д6): зазор между телами, на котором боец отряда держит противника, — по длине оружия
         public static double PairGapOf(Unit u, Rules r)
         {

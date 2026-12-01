@@ -426,7 +426,13 @@ namespace BattleCore
                     d.Doomed = true; doomedOf[dm] = dn + 1; lethal.Add(d);
                     a.StOut = (byte)(ho < MR.WoundFirstShare ? 5 : 6);
                 }
-                else a.StOut = (byte)(ho < MR.ShieldShare ? 2 : ho < MR.ShieldShare + MR.WeaponShare ? 3 : ho < MR.ShieldShare + MR.WeaponShare + MR.ArmorShare ? 4 : 1);
+                else
+                {
+                    // без потерь: на щит, отбит оружием, на доспех, мимо; у цели без щита «на щит» не бывает
+                    bool shD = Soldiers.HasShield((MoverOfMan(d, dm) ?? dm).P.U, R);
+                    double sh = shD ? MR.ShieldShare : 0, wp = MR.WeaponShare + (shD ? 0 : MR.ShieldShare * MR.NoShieldToWeapon);
+                    a.StOut = (byte)(ho < sh ? 2 : ho < sh + wp ? 3 : ho < sh + wp + MR.ArmorShare ? 4 : 1);
+                }
                 // цели — тот же удар: ближайший по времени входящий
                 if (double.IsNaN(d.InT1) || d.InFrom == null || !d.InFrom.Alive || t >= d.InTh || a.StT1 < d.InT1)
                 { d.InFrom = a; d.InT1 = a.StT1; d.InTh = a.StTh; d.InOut = a.StOut; d.InSide = a.StSide; d.InKind = a.StKind; d.InZone = a.StZone; }
