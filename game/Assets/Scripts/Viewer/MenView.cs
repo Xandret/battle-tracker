@@ -1097,9 +1097,18 @@ namespace Journal.Viewer
                 else if (kind == "thrust" && (kb == "axe" || kb == "mace" || kb == "club")) kind = (blow & 1) == 0 ? "swing" : "chop";
             }
             if (m.Second && kind == "swing") kind = "chop";   // из-за спин — только колоть и сверху
+            // В21, шаг 5 (Алекс 01.12.2026) — только рисунок, исход считает движок:
+            // финт — треть ударов «мимо»: замах, начало удара — и назад; удар щитом — пятая часть несмертельных ударов бойца со щитом
+            // (смертельный — всегда оружием); двуручное без щита рубит широкой дугой — с проносом, если не остановлено щитом, оружием или доспехом
+            int hb5 = s + blow * 7919;
+            bool feint = m.Kind > 0 && kind != null && m.Out == 1 && H(hb5, 61) < 0.33f;
+            bool bash = m.Kind > 0 && kind != null && !feint && !shoot && m.Out >= 1 && m.Out <= 5 && PSh != null && kit.ShieldShape != "buckler" && H(hb5, 62) < 0.2f;
+            int wide = !bash && kind == "swing" && PSh == null && (wk == "halberd" || wk == "naginata" || wk == "daneaxe") ? (m.Out == 1 || m.Out >= 5 || m.Kind == 0 ? 2 : 1) : 0;
+            float fb = feint && ap > 0.39f ? 1 - Ease((ap - 0.39f) / 0.22f) : 1;   // финт: с 0,39 круга всё возвращается назад
+            float apb = feint ? Mathf.Min(ap, 0.39f) : ap;
             if (m.Atk && ap >= 0) { oy -= m.Ap < 0 && ap > 0.3f && ap < 0.55f ? 0.06f : 0;   // Б2: выпад к противнику уже в X/Y движка (Г78)
-                 if (m.Ap >= 0) oy -= 0.16f * (ap < 0.3f || ap > 0.62f ? 0 : ap < 0.43f ? Ease((ap - 0.3f) / 0.13f) : 1 - Ease((ap - 0.43f) / 0.19f));   // поединок: шаг в удар, в такт ему
-                 rot += (kind == "swing" ? 0.5f : kind == "chop" ? -0.22f : 0.3f) * Twist(ap); }   // Р3: корпус 15–30° по удару
+                 if (m.Ap >= 0) oy -= (feint ? 0.07f : bash ? 0.4f : 0.16f) * (ap < 0.3f || ap > 0.62f ? 0 : ap < 0.43f ? Ease((ap - 0.3f) / 0.13f) : 1 - Ease((ap - 0.43f) / 0.19f));   // поединок: шаг в удар, в такт ему
+                 rot += (bash ? -0.45f : wide > 0 ? (m.Kind > 0 && m.Side == 0 ? -0.8f : 0.8f) : kind == "swing" ? (m.Kind > 0 && m.Side == 0 ? -0.5f : 0.5f) : kind == "chop" ? -0.22f : 0.3f) * Twist(apb) * fb; }   // Р3: корпус 15–30° по удару
             if (cheer && !m.Atk) oy -= 0.05f * Mathf.Max(0, Mathf.Sin(t * 9 + ph0 * 6.283f));   // ликуют — подпрыгивают
             // Алекс 30.11.2026: тело от удара в рукопашной не отбрасывает — отлетает щит (Р5)
             bool guard = m.Brace > 0 && (!m.Atk || ap < 0.22f || ap > 0.66f);   // ждёт удара, сам сейчас не бьёт
@@ -1112,22 +1121,32 @@ namespace Journal.Viewer
             if (Sh != null)
             {
                 if (raise) Sh = new[] { -0.03f, -0.05f, -0.1f, 1, 0.9f };
-                else if (m.Parry >= 0 && !m.WPar) { float c = 1 - m.Parry / 0.35f; c = c * c; float push = Mathf.Sin(Mathf.Clamp01(m.Parry / 0.3f) * Mathf.PI); Sh = new[] { -0.07f + 0.07f * c, -0.3f - 0.22f * push, -0.1f + 0.4f * c, Sh[3] * 1.05f, Sh[4] }; }   // Р5: принял — толкает щитом от себя и возвращает   // Б2: принял удар
+                else if (bash)
+                {
+                    // удар щитом: щит отводится, идёт вперёд кромкой и плоскостью, держит на противнике, возвращается; не дальше противника
+                    float f = -ThrustOff(ap), fwd = 0.28f + 0.16f * f;
+                    if (m.Reach > 0.3f) fwd = Mathf.Min(fwd, m.Reach - 0.4f + oy);
+                    Sh = Mix(Sh, new[] { -0.06f, -fwd, -0.1f - 0.3f * Mathf.Min(0, f), Sh[3] * 1.08f, Sh[4] }, Ease(Mathf.Clamp01(Mathf.Min(ap / 0.1f, (1 - ap) / 0.12f))));
+                }
+                else if (m.Parry >= 0 && !m.WPar) { float c = 1 - m.Parry / 0.35f; c = c * c; float push = Mathf.Sin(Mathf.Clamp01(m.Parry / 0.3f) * Mathf.PI); Sh = new[] { -0.07f + 0.07f * c, -0.27f - 0.1f * push, -0.1f + 0.4f * c, Sh[3] * 1.05f, Sh[4] }; }   // Р5: принял — толкает щитом от себя и возвращает   // Б2: принял удар
                 else if (m.Atk) { float c = Mathf.Max(0, Mathf.Sin((ap + 0.5f) * 6.283f)); Sh = new[] { Sh[0] + 0.04f + 0.05f * c, Sh[1] - 0.06f - 0.09f * c, Sh[2] + 0.15f + 0.2f * c, Sh[3], Sh[4] }; }
                 else if (m.Mel)
                 {
                     float pr = Mathf.Max(0, Mathf.Sin(t * 0.9f + ph0 * 9)); pr = pr * pr; pr = pr * pr; pr = pr * pr;   // изредка — щит вперёд, прощупать
-                    Sh = new[] { Sh[0] + 0.035f * Mathf.Sin(t * 1.9f + ph0 * 7) + 0.05f * pr, Sh[1] - 0.05f - 0.04f * Mathf.Sin(t * 1.4f + ph0 * 5) - 0.13f * pr, Sh[2] + 0.2f * Mathf.Sin(t * 1.15f + ph0 * 8) + 0.25f * pr, Sh[3], Sh[4] };
+                    Sh = new[] { Sh[0] + 0.035f * Mathf.Sin(t * 1.9f + ph0 * 7) + 0.05f * pr, Sh[1] - 0.03f - 0.03f * Mathf.Sin(t * 1.4f + ph0 * 5) - 0.07f * pr, Sh[2] + 0.2f * Mathf.Sin(t * 1.15f + ph0 * 8) + 0.25f * pr, Sh[3], Sh[4] };
                 }
-                if (guard && m.Parry < 0) Sh = Mix(Sh, new[] { -0.07f, -0.36f, -0.1f, Sh[3] * 1.05f, Sh[4] }, Ease(Mathf.Clamp01(m.Brace * 1.25f)));   // Р5: щит на месте за ~70 мс до касания   // щит — перед собой, навстречу удару
+                if (guard && m.Parry < 0) Sh = Mix(Sh, new[] { -0.07f, -0.3f, -0.1f, Sh[3] * 1.05f, Sh[4] }, Ease(Mathf.Clamp01(m.Brace * 1.25f)));   // Р5: щит на месте за ~70 мс до касания   // щит — перед собой, навстречу удару
             }
             // оружие
             string wpn = wk, wb = Kits.Base(wk); var W2 = PW;
             if (m.Atk && shoot) W2 = wpn != null ? new[] { 0.22f, -0.06f, 0.3f, 1, 0.65f } : null;
             if (m.Atk && wpn != null && W2 != null)
             {
-                var Wb = W2; W2 = StrikeW(kind, wb, ap, Wb, m.Kind > 0 ? m.Side : 1);
-                if (ap > 0.3f && ap < 0.56f && !(m.Reach > 0.3f && kind == "thrust")) Smear(Mm, wpn, kind, wb, ap, Wb, col);   // след выпада у цели не рисуем: он прошёл бы сквозь неё
+                var Wb = W2; int sd = m.Kind > 0 ? m.Side : 1;
+                if (bash) W2 = Mix(Wb, new[] { Wb[0] + 0.04f, Wb[1] + 0.12f, Wb[2] + 0.25f, Wb[3], Wb[4] }, Mathf.Sin(ap * Mathf.PI));   // оружие в это время отведено
+                else if (feint) W2 = Mix(Wb, StrikeW(kind, wb, apb, Wb, sd, wide), fb);
+                else W2 = StrikeW(kind, wb, ap, Wb, sd, wide);
+                if (!bash && !feint && ap > 0.3f && ap < (wide == 2 ? 0.66f : 0.56f) && !(m.Reach > 0.3f && kind == "thrust")) Smear(Mm, wpn, kind, wb, ap, Wb, col, sd, wide);   // след выпада у цели не рисуем: он прошёл бы сквозь неё
                 if (!rec.MenMelee && ap >= 0.42f && ap < 0.5f) sparks.Add((m.X, m.Y, m.Face, kind == "thrust" ? (wb == "pike" ? -3.7f : Thrust(wb) ? -1.35f : -0.85f) : -0.75f, ap));
             }
             else if ((guard && Sh == null || m.WPar && m.Parry >= 0) && W2 != null && !Thrust(wb)) W2 = Mix(W2, new[] { 0.08f, -0.3f, -1.15f, 1, 0.7f }, m.WPar && m.Parry >= 0 ? 1 : Ease(m.Brace));   // без щита — оружие поперёк, принять удар
@@ -1138,7 +1157,7 @@ namespace Journal.Viewer
             if (m.Reach > 0.3f && W2 != null && wpn != null)
             {
                 bool lng = Thrust(wb) || wb == "halberd" || wb == "naginata";
-                W2 = Stop(W2, wpn, oy, m.Reach - StopAt(m.Atk ? ap : -1, kind, m.Out, lng ? 0.75f : 0.45f), lng ? 0.5f : 0.25f);
+                W2 = Stop(W2, wpn, oy, m.Reach - StopAt(m.Atk && !bash && !feint ? ap : -1, kind, m.Out, lng ? 0.75f : 0.45f), lng ? 0.5f : 0.25f);
             }
             // плоский боец (В18); стрелок в рукопашной держит запасное оружие одной рукой
             float sway = walking && !m.Atk ? (m.Sp > 2.6f ? 0.11f : 0.07f) * step : 0;
@@ -1151,10 +1170,24 @@ namespace Journal.Viewer
         }
 
         // оружие в ударе: доля круга удара ap → поза (как Rest: x, y, поворот, масштаб поперёк, вдоль); Wb — поза в покое
-        static float[] StrikeW(string kind, string wb, float ap, float[] Wb, int side = 1)
+        // двуручное, широкая дуга (В21): замах за плечо (~115°), удар через цель; through — пронос ещё на ~70° за цель (мимо, ранен, пал),
+        // иначе оружие встаёт на щите, оружии или доспехе. Хват — у середины корпуса, обеими руками
+        static (float r, float sy) WideAng(float p, bool through)
+        {
+            if (p < 0.18f) { float e = EaseOut(p / 0.18f); return (0.3f + 1.7f * e, 0.7f - 0.2f * e); }
+            if (p < 0.33f) return (2.0f, 0.5f);
+            float hit = through ? -0.3f : -0.15f;
+            if (p < 0.47f) { float e = (p - 0.33f) / 0.14f; return (2.0f + (hit - 2.0f) * e, 0.5f + 0.5f * e); }
+            if (!through) { if (p < 0.7f) return (hit, 1); float e = Ease((p - 0.7f) / 0.3f); return (hit + 0.45f * e, 1 - 0.3f * e); }
+            if (p < 0.62f) { float e = EaseOut((p - 0.47f) / 0.15f); return (hit - 1.25f * e, 1 - 0.15f * e); }
+            if (p < 0.78f) return (hit - 1.25f, 0.85f);
+            { float e = Ease((p - 0.78f) / 0.22f); return (hit - 1.25f + 1.85f * e, 0.85f - 0.15f * e); }
+        }
+        static float[] StrikeW(string kind, string wb, float ap, float[] Wb, int side = 1, int wide = 0)
         {
             var w = StrikeRaw(kind, wb, ap, Wb);
-            if (side == 0 && kind == "swing") w = new[] { 0.08f, w[1], -w[2], w[3], w[4] };   // рубящий слева: та же дуга зеркально, обратным хватом
+            if (wide > 0 && kind == "swing") { var (rw, sw) = WideAng(ap, wide == 2); w = new[] { 0.12f, -0.06f, rw, 1, sw }; }
+            if (side == 0 && kind == "swing") w = new[] { wide > 0 ? -0.02f : 0.08f, w[1], -w[2], w[3], w[4] };   // рубящий слева: та же дуга зеркально, обратным хватом
             float k = Mathf.Min(ap / 0.1f, (1 - ap) / 0.12f);   // первые 0,1 с и последние 0,12 с — из позы покоя и в неё, без скачка
             return k >= 1 ? w : Mix(Wb, w, Ease(Mathf.Clamp01(k)));
         }
@@ -1198,7 +1231,7 @@ namespace Journal.Viewer
             b += Mathf.Max(0, over - b - (W[4] - sy) * len);   // не хватило укорочения — рука ещё назад
             return new[] { W[0], W[1] + b, W[2], W[3], sy };
         }
-        void Smear(Aff Mm, string wpn, string kind, string wb, float ap, float[] Wb, Color32 col)
+        void Smear(Aff Mm, string wpn, string kind, string wb, float ap, float[] Wb, Color32 col, int side = 1, int wide = 0)
         {
             var p = men.Get("weapon/" + wpn);
             float env = Mathf.Clamp01(1 - Mathf.Abs(ap - 0.43f) / 0.13f);
@@ -1207,7 +1240,7 @@ namespace Journal.Viewer
                 float apg = ap - 0.03f * g, a = (0.45f - 0.12f * g) * env;
                 if (apg < 0.3f || a <= 0.02f) continue;
                 var c = col; c.a = (byte)(255 * a);
-                menB.Quad(p, Pose(Mm, StrikeW(kind, wb, apg, Wb)), c, Vector4.zero);
+                menB.Quad(p, Pose(Mm, StrikeW(kind, wb, apg, Wb, side, wide)), c, Vector4.zero);
             }
         }
         // сбит с ног конём (Г90): падает навзничь (прочь от курса) за 0,25 с, лежит, за 0,35 с до подъёма встаёт
