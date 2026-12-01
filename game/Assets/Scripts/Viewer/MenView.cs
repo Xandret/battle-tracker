@@ -1265,9 +1265,15 @@ namespace Journal.Viewer
             float fl = Mathf.Clamp01(m.Down / 0.35f), back = Mathf.Clamp01(m.Rise / 0.6f), D = (0.7f + 0.7f * H(m.Seed, 90)) * (1 - (1 - fl) * (1 - fl)) * back;
             float x = m.X + Mathf.Cos(a) * D, y = m.Y + Mathf.Sin(a) * D, air0 = 1 + 0.18f * Mathf.Sin(fl * Mathf.PI), spin = (H(m.Seed, 92) - 0.5f) * 1.4f * (1 - fl);
             if (m.Down > 0.25f && m.Down < 0.85f) Dust(Aff.At(x, y), 0, 0, m.Down - 0.25f, 0.6f, m.Seed);
-            var cm = Aff.At(x, y).R(a + Mathf.PI / 2 + spin).S(air0, (0.25f + 0.75f * e) * air0).T(0, -0.8f);
-            corpses.Quad(dead.Get($"corpse/{kit.LayoutKey}/{(int)(H(m.Seed, 51) * 2)}"), cm, Col(kit.BodyCol, col), Vector4.zero);
-            deadTop.Quad(men.Get(kit.Head), cm.T(0, -0.56f), kit.HeadTint ? Col(kit.HeadCol, col) : col, kit.HeadTint ? Tint1 : Vector4.zero);
+            // В21 (Алекс 01.12.2026): сбитый с ног — тем же видом сверху, что и стоящий (как павшие и раненые): его отбрасывает и крутит,
+            // оружие и щит лежат рядом, краски чуть темнее; фигуры в рост с руками и ногами больше нет
+            var cm = Aff.At(x, y).R(m.Face + spin * 2.2f + (H(m.Seed, 93) - 0.5f) * 1.2f * e).S(air0, air0);
+            var dp = new Vector4(0, 0.22f * e, 0, 0);
+            string w = kit.Base == "bow" || kit.Weapon == "crossbow" ? (kit.Side != "none" ? kit.Side : null) : kit.Weapon;
+            if (w != null) deadTop.Quad(men.Get("weapon/" + w), cm.T(0.38f, 0.1f).R(2.6f + (H(m.Seed, 94) - 0.5f) * 0.9f).S(LyingScale(w), LyingScale(w)), Lying(col, w), dp);
+            if (kit.ShieldFlat != null) deadTop.Quad(men.Get(kit.ShieldFlat), cm.T(-0.46f, 0.06f).R(H(m.Seed, 95) * 6.283f).S(0.85f, 0.85f), Col(kit.ShieldCol, col), dp);
+            deadTop.Quad(men.Get(kit.Body), cm, Col(kit.BodyCol, col), BodyP(kit, dp));
+            deadTop.Quad(men.Get(kit.Head), cm.T(0, -0.03f), kit.HeadTint ? Col(kit.HeadCol, col) : col, kit.HeadTint ? new Vector4(0, dp.y, 0, 1) : Mt(kit.HelmTint, dp));
         }
 
         // сшибка (В20): конь две пятых секунды шёл быстрее 6 м/с не в схватке, потом две пятых — медленнее 0,6 того и уже

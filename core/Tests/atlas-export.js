@@ -88,7 +88,7 @@
         C2.forEach((c2, i) => add("horses", `hhead/${ci}/full/${i}`, HH, g => fHHead(g, with_({bard: "full", c2}))));
         add("horses", `hhead/${ci}/lamellar`, HH, g => fHHead(g, with_({bard: "lamellar"})));
         const dh = [["none", {}], ["cloth", {bard: "cloth"}], ["lamellar", {bard: "lamellar"}]].concat(C2.map((c2, i) => ["full/" + i, {bard: "full", c2}]));
-        for(const [bkey, o] of dh) add("dead", `deadhorse/${ci}/${bkey}`, [-0.52, -1.68, 0.98, 1.58], g => fDeadHorse(g, with_(o), false), 0.75);
+        for(const [bkey, o] of dh) add("dead", `deadhorse/${ci}/${bkey}`, [-0.52, -1.68, 0.98, 1.58], g => fDeadHorse(g, with_(o), false));
       });
       // попона и седло поверх туловища
       const HC = [-0.38, -0.8, 0.38, 1.1], hk = o => Object.assign({coat: COATS[0], col: KEY, c2: C2[0], bard: "none", tabard: "plain"}, o);
@@ -100,8 +100,8 @@
       });
       // ── павшие и раненые: тело без головы (её Unity кладёт шлемом), оружие и щит Unity кладёт рядом ──
       for(const [key, k] of layouts()){
-        for(let v = 0; v < 2; v++) add("dead", `corpse/${key}/${v}`, [-0.75, -0.5, 0.75, 0.98], g => fLying(g, k, corpsePose(v)));
-        add("dead", `crawl/${key}`, [-0.5, -1.06, 0.45, 0.95], g => fLying(g, k, CRAWL_POSE));
+        // В21: фигур в рост нет — for(let v = 0; v < 2; v++) add("dead", `corpse/${key}/${v}`, [-0.75, -0.5, 0.75, 0.98], g => fLying(g, k, corpsePose(v)));
+        // В21: фигур в рост нет — add("dead", `crawl/${key}`, [-0.5, -1.06, 0.45, 0.95], g => fLying(g, k, CRAWL_POSE));
       }
     }
     // ── природа (страница полигона): кроны деревьев (4 палитры × 6 форм), кусты, камни — радиус 1, Unity растягивает ──
@@ -169,7 +169,8 @@
   // тень постройки Unity кладёт сама (мягкий круг) — в частях её не рисуем
   function withoutShadow(paint, g){ const keep = window.bShadow; window.bShadow = () => {}; try { paint(g); } finally { window.bShadow = keep; } }
   // В21, шаг 6 (Алекс 01.12.2026): бойцы и кони — в двойном разрешении (256 и 192 точки на метр): камера вдвое ближе, вблизи без размытия
-  const PPM = {men: 256, horses: 192, dead: 72, nature: 64, build: 48};
+  const PPM = {men: 256, horses: 192, dead: 144,   // В21: павшие кони — вдвое подробнее (были 54 точки на метр); лежащих фигур в рост больше нет
+    nature: 64, build: 48};
   const PAD = 4;
   // рисуем часть в свой холст, раскладываем полками по атласу ширины 2048
   async function build(atlas, list){
@@ -181,7 +182,7 @@
       p.paint(g);
       return {p, c, w, h};
     }).sort((a, b) => b.h - a.h || b.w - a.w);
-    const W = atlas === "men" || atlas === "horses" ? 4096 : 2048; let x = PAD, y = PAD, shelf = 0;   // В21: атлас бойцов — до 4096 (оружие в двойном разрешении)
+    const W = atlas === "men" || atlas === "horses" || atlas === "dead" ? 4096 : 2048; let x = PAD, y = PAD, shelf = 0;   // В21: атлас бойцов — до 4096 (оружие в двойном разрешении)
     for(const it of items){
       if(x + it.w + PAD > W){ x = PAD; y += shelf + PAD; shelf = 0; }
       it.x = x; it.y = y; x += it.w + PAD; shelf = Math.max(shelf, it.h);

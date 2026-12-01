@@ -694,7 +694,8 @@ function fCrawl(g, k){ fLying(g, k, CRAWL_POSE); g.save(); g.translate(0, -0.56)
 // поверх, дальние — из-под туловища темнее), хвост и грива на земле; седло с подпругой или попона, раны; лужа — отдельно
 const F_DHORSE = [[-0.3, 0.92], [-0.36, 0.6], [-0.34, 0.15], [-0.37, -0.3], [-0.33, -0.6], [-0.25, -0.9], [-0.17, -1.12], [-0.15, -1.3], [-0.09, -1.5],
   [-0.04, -1.6], [0.04, -1.58], [0.08, -1.45], [0.12, -1.28], [0.08, -1.12], [0.14, -0.88], [0.27, -0.62], [0.32, -0.35], [0.34, 0.1], [0.32, 0.55], [0.24, 0.85], [0.05, 1.0]];
-function fDeadHorse(g, k, mute = true){   // mute — приглушить краски (в атласе Unity приглушает шейдер)
+function fDeadHorse(g, k, mute = true){ const b0 = fBold; fBold = 1.3; try { fDeadHorse0(g, k, mute); } finally { fBold = b0; } }   // В21: линии жирнее, как у живого коня
+function fDeadHorse0(g, k, mute = true){   // mute — приглушить краски (в атласе Unity приглушает шейдер)
   const h = fHair(k), armoured = k.bard === "full" || k.bard === "lamellar";
   const leg = (x0, y0, a1, a2, col, sock) => {   // от туловища к колену, к путовому суставу, копыто
     const kx = x0 + Math.cos(a1) * 0.3, ky = y0 + Math.sin(a1) * 0.3, fx = kx + Math.cos(a2) * 0.27, fy = ky + Math.sin(a2) * 0.27;
@@ -721,7 +722,7 @@ function fDeadHorse(g, k, mute = true){   // mute — приглушить кр�
     g.beginPath(); g.roundRect(-0.42, -0.3, 0.2, 0.4, 0.05); g.fillStyle = "#6e4b2c"; g.fill(); fEdge(g, 0.7);   // седло
     g.beginPath(); g.rect(-0.22, -0.07, 0.6, 0.045); g.fillStyle = F_TACK; g.fill();   // подпруга
   }
-  if(fFine(g)){ g.beginPath(); g.moveTo(0.3, -0.3); g.quadraticCurveTo(0.2, 0.1, 0.28, 0.5); g.moveTo(0.1, 0.55); g.quadraticCurveTo(0.0, 0.75, 0.12, 0.92); g.strokeStyle = shade(k.coat, -0.3); g.lineWidth = fLw(g, 0.45); g.stroke(); fHatch(g, -0.25, 0.4, 5, -1); }
+  if(fFine(g)){ g.beginPath(); g.moveTo(0.3, -0.3); g.quadraticCurveTo(0.2, 0.1, 0.28, 0.5); g.moveTo(0.1, 0.55); g.quadraticCurveTo(0.0, 0.75, 0.12, 0.92); g.strokeStyle = shade(k.coat, -0.3); g.lineWidth = fLw(g, 0.55); g.stroke(); }
   g.fillStyle = BLOOD; g.globalAlpha = 0.85;   // раны
   for(const [x, y, rr] of [[0.06, -0.38, 0.055], [0.16, 0.22, 0.042], [0.0, -0.7, 0.035]]){ g.beginPath(); g.ellipse(x, y, rr, rr * 1.5, 0.4, 0, 6.283); g.fill(); }
   g.globalAlpha = 1;
