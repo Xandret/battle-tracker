@@ -387,6 +387,11 @@ namespace BattleCore
             public int SpearLowRanks = 2;   // копьё опущено у стольких передних шеренг (пика — у PikeRanks)
             public double DrawSwordSec = 1.0, LanceBackSec = 5;   // всадник достаёт меч; копьё снова — столько вне боя
             public bool GallopNoStand = false;   // проба: конь на скаку у врага не встаёт — на учебном поле пар «кони вплотную» 178 → 309 тыс., выключено; натиску (Г90) не нужно
+            // Г138, Д6 (Алекс 01.12.2026: «оружие проходит сквозь противника»): дистанция в паре — по длине оружия. Зазор между телами =
+            // PairGapM + PairGapLenK × (длина − WeaponLenFoot); пара стоит на зазоре того, у кого оружие длиннее. Боец с коротким на
+            // свой удар шагает под длинное (шаг длиннее на разницу зазоров, не быстрее StepInMaxMps) и отходит (StepBackMps).
+            // Длины — вперёд от руки: меч 0,9, копьё 1,8 (задаёт отряд, Unit.WeaponLen), пика 4,2. Черновик до ГМа
+            public bool PairByWeapon = true; public double WeaponLenFoot = 0.9, WeaponLenPike = 4.2, WeaponLenHorse = 0.9, PairGapLenK = 0.7, StepInMaxMps = 4, StepBackMps = 2.5;
             public double PairReachM = 1.4;   // достаёт с шагом в удар: зазор PairGapM + шаг StepInM (вместо ReachM)
             public double PairGapM = 0.9, StepInM = 0.4, StepInSec = 0.25, StepBackSec = 0.75;   // прежние выпады по синусоиде (Г78, LungeAmpM) в парах выключены
             public double WindupSec = 0.6, HoldMinSec = 0.17, HoldMaxSec = 0.73, RecoverSec = 0.45;
@@ -437,6 +442,7 @@ namespace BattleCore
             public bool OrphansSpread = false; public int OrphansOverN = 2;
             // Г144: излишек края уходит по строю цепочкой (каждый — на одну колонну вбок, Soldiers.Cascade); TrimBothEdges — колонны
             // убираются с обоих краёв поочерёдно (а не все с правого, после чего весь строй съезжал на полколонны)
+            public bool TrimPairs = true, TrimPairsMeleeOnly = false;   // Г138: фронт сужается парами колонн, по одной с каждого края — места оставшихся не уезжают вбок
             public bool OrphansCascade = true, CascadeHorse = true, TrimBothEdges = false; public double CascadeLinkK = 25;
             // Г86 (Б4): отряд вдали от врага (дальше FarEnemyM от его строя) и от других своих (дальше FarFriendM), не под стрелами
             // (UnderFireSec после последней стрелы по отряду), не бегущий — его бойцы, что у своих мест (ближе RigidSnapM), не в

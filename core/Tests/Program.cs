@@ -488,6 +488,8 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("ISTAND") != null) { Rules.Base.Men.WrapInnerStand = Environment.GetEnvironmentVariable("ISTAND") != "0"; Rules.Base.Men.WrapInnerStandHorseOnly = Environment.GetEnvironmentVariable("ISTAND") == "2"; }
     if (Environment.GetEnvironmentVariable("WWONLY") != null) Rules.Base.Men.WrapWindOnly = Environment.GetEnvironmentVariable("WWONLY") == "1";
     if (Environment.GetEnvironmentVariable("WFOLD") != null) Rules.Base.Men.WrapWindFold = Environment.GetEnvironmentVariable("WFOLD") == "1";
+    if (Environment.GetEnvironmentVariable("PWEAP") != null) Rules.Base.Men.PairByWeapon = Environment.GetEnvironmentVariable("PWEAP") == "1";
+    if (Environment.GetEnvironmentVariable("TPAIRS") != null) { Rules.Base.Men.TrimPairs = Environment.GetEnvironmentVariable("TPAIRS") != "0"; Rules.Base.Men.TrimPairsMeleeOnly = Environment.GetEnvironmentVariable("TPAIRS") == "2"; }
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";

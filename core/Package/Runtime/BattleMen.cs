@@ -206,11 +206,11 @@ namespace BattleCore
                             var oj = mgMan[j];
                             if (Math.Abs(oj.Z - man.Z) > stepM) continue;   // Г104: со стены вниз и снизу на стену — не достать (до приступа)
                             double extraJ = pike[yj] && oj.Row < MR.PikeRanks && oj.DownLeft <= 0 ? MR.PikeTipM + oj.Row * rankD[yj] : 0;
-                            double ex = oj.X - man.X, ey = oj.Y - man.Y, lim = rad[xi] + half[xi] + rad[yj] + half[yj] + reach + Math.Max(extra, extraJ);
+                            double ex = oj.X - man.X, ey = oj.Y - man.Y, padXY = MR.Pairs ? Math.Max(0, Math.Max(x.PairGap, Movers[yj].PairGap) - MR.PairGapM) : 0, lim = rad[xi] + half[xi] + rad[yj] + half[yj] + reach + padXY + Math.Max(extra, extraJ);
                             if (ex * ex + ey * ey > lim * lim) continue;
                             double gap = Gap(i, rad[xi], halfBase[xi] + (man.Men - 1) * rankD[xi] / 2, j, rad[yj], halfBase[yj] + (oj.Men - 1) * rankD[yj] / 2, out double dx, out double dy);
                             // натиск: конница в разбеге касается на прежней досягаемости — иначе встаёт раньше, чем кони войдут телом (Г90)
-                            double reachP = MR.Pairs && (x.ChargeReady || Movers[yj].ChargeReady) ? Math.Min(reach, MR.ReachM) : reach;
+                            double reachP = MR.Pairs && (x.ChargeReady || Movers[yj].ChargeReady) ? Math.Min(reach, MR.ReachM) : reach + padXY;   // Д6: с длинным оружием пара стоит дальше — достают друг друга с этой дистанции
                             bool can = gap <= reachP;
                             double dl = Math.Sqrt(dx * dx + dy * dy);
                             // пика — только вперёд: враг в пределах FrontMax от курса пикинёра; чья пика достаёт — с тем и бьётся (у острия)
@@ -367,8 +367,9 @@ namespace BattleCore
                 if (reachOk && bodyOf.TryGetValue(am, out var ba) && bodyOf.TryGetValue(tm, out var bd))
                 {
                     double dl0 = JsMath.Hypot(d.X - a.X, d.Y - a.Y);
-                    double reach = MR.PairReachM + (ba.pike && a.Row < MR.PikeRanks ? MR.PikeTipM + a.Row * ba.rankD : 0);
-                    if (bd.pike && d.Row < MR.PikeRanks) reach = Math.Max(reach, MR.PairReachM + MR.PikeTipM + d.Row * bd.rankD);
+                    double padW = Math.Max(0, Math.Max(am.PairGap, tm.PairGap) - MR.PairGapM);
+                    double reach = MR.PairReachM + padW + (ba.pike && a.Row < MR.PikeRanks ? MR.PikeTipM + a.Row * ba.rankD : 0);
+                    if (bd.pike && d.Row < MR.PikeRanks) reach = Math.Max(reach, MR.PairReachM + padW + MR.PikeTipM + d.Row * bd.rankD);
                     if (dl0 - ba.rad - ba.half - bd.rad - bd.half > reach + 0.5) reachOk = false;
                 }
                 if (!reachOk) { a.StOut = 1; if (d != null && d.InFrom == a) d.InOut = 1; continue; }   // цель пала или отошла — мимо
@@ -400,6 +401,13 @@ namespace BattleCore
                 if (!double.IsNaN(a.LockUntil) && t < a.LockUntil) { a.NextSwing = a.LockUntil + 0.05 + 0.2 * h1; continue; }
                 double t0 = Math.Max(t, a.NextSwing);
                 a.StTarget = d; a.StT0 = t0; a.StT1 = t0 + MR.WindupSec; a.StDone = false;
+                // Д6: шаг в удар — свой обычный плюс разница зазоров (под длинное оружие противника), не быстрее StepInMaxMps
+                {
+                    var dmv = MoverOfMan(d, dm); double more = dmv == null ? 0 : Math.Max(0, dmv.PairGap - am.PairGap);
+                    a.StStep = MR.StepInM + more;
+                    a.StStepSec = Math.Min(MR.WindupSec, Math.Max(MR.StepInSec, a.StStep / Math.Max(0.1, MR.StepInMaxMps)));
+                    a.StBackSec = Math.Max(MR.StepBackSec, a.StStep / Math.Max(0.1, MR.StepBackMps));
+                }
                 a.StTh = a.StT1 + MR.HoldMinSec + (MR.HoldMaxSec - MR.HoldMinSec) * MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 22);
                 a.StT2 = a.StTh + MR.RecoverSec;
                 a.NextSwing = Math.Max(a.StT2, t0 + MR.SwingSec * (0.75 + 0.5 * MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 19)) / Math.Max(1, a.Men - a.Lost));

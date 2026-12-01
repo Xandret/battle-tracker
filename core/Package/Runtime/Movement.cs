@@ -155,6 +155,7 @@ namespace BattleCore
         public double OutOfMeleeSince = double.NaN;   // Г138: с какого времени отряд вне схватки (копья конницы возвращаются)
         public double DebtSince = double.NaN;   // Г138: с какого времени долг стола ждёт ударов (Men.PairDebtSec)
         public bool TrimFlip;   // Г144: с какого края убрана последняя нечётная колонна
+        public double PairGap;   // Г138 (Д6): зазор, на котором отряд держит противника в паре (Soldiers.PairGapOf; ставит бой каждый шаг)
         public bool Hurry;   // Г138: враг ближе Move.HurryWheelNearM и отряд не в схватке — поворачивает быстро (Battle ставит раз в полсекунды)
         public double WrapAdmitT = double.NegativeInfinity;   // Г144: когда в охват ушла последняя пара колонн (часы боя)
         public bool Gallop;                      // Г126: последний разбег натиска — отряд идёт галопом (ставит Step)

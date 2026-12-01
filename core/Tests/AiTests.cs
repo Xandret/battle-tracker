@@ -294,6 +294,26 @@ static class AiTests
             }
             finally { R.Men.ShowLossK = wasK; R.Command.UnitLeader = wasL; }
         });
+
+        yield return ("Г138, Д6: дистанция в паре по длине оружия — меч против меча стоят ближе всего, копьё (1,8 м) держит противника дальше на 0,4 м и больше, пика — дальше на 1,5 м и больше; бьют обе стороны (потери у обеих)", () =>
+        {
+            double[] dist = new double[3]; var lost = new (double a, double b)[3];
+            for (int c = 0; c < 3; c++)
+            {
+                var bt = New(95, 400, 400);
+                var ua = U(c == 2 ? "pikemen" : "infantry", 1, "Длинные", 200, 1); if (c == 1) ua.WeaponLen = 1.8;
+                var ub = U("infantry", 2, "Мечи", 200, 2);
+                var a = bt.Add(ua, 200, 215, 0); var b = bt.Add(ub, 200, 185, 180);
+                bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                var ds = new List<double>(); int k = 0;
+                bt.Turn(tt => { if (++k % 20 != 0 || k < 400) return; foreach (var x in a.Men) if (x.Alive && x.Foe != null && x.Foe.Alive) ds.Add(JsMath.Hypot(x.X - x.Foe.X, x.Y - x.Foe.Y)); });
+                True(ds.Count > 30, $"случай {c}: пар в покое замерено {ds.Count}");
+                ds.Sort(); dist[c] = ds[ds.Count / 2];
+                lost[c] = (200 - a.P.U.Soldiers, 200 - b.P.U.Soldiers);
+                True(lost[c].a >= 3 && lost[c].b >= 3, $"случай {c}: потери {lost[c].a:0} и {lost[c].b:0} — одна сторона не достаёт");
+            }
+            True(dist[1] >= dist[0] + 0.4 && dist[2] >= dist[0] + 1.5, $"между бойцами пары (середина): мечи {dist[0]:0.00} м, копьё {dist[1]:0.00} м, пика {dist[2]:0.00} м");
+        });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));
     static AiKind TaskOfKind(this Mover m, Battle bt) => bt.TaskOf(m).Kind;

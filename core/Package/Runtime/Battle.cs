@@ -575,7 +575,7 @@ namespace BattleCore
             if (k % replanEvery == 0) foreach (var m in Movers) Replan(m);
             if (k % Math.Max(1, (int)Math.Round(R.Fog.EverySec / dt)) == 0) UpdateFog(t);   // Г107
             var before = Movers.Select(m => (m.P.X, m.P.Y, m.WheelSec, m.Held && m.LastBlockerEnemy)).ToList();
-            foreach (var m in Movers) { m.Now = t; m.ChargeReady = MenMode && ChargeReadyOf(m); m.FightsHorse = false; }
+            foreach (var m in Movers) { m.PairGap = Soldiers.PairGapOf(m.P.U, R); m.Now = t; m.ChargeReady = MenMode && ChargeReadyOf(m); m.FightsHorse = false; }
             foreach (var f in Fights) if (!f.Over) { if (BattleMap.IsHorse(f.B.P.U)) f.A.FightsHorse = true; if (BattleMap.IsHorse(f.A.P.U)) f.B.FightsHorse = true; }   // Г90: натиск телами
             long pb = Prof.Now();
             DuelStep(t, dt);   // Г108: поединки — круги в препятствия бойцов, раунды
@@ -1924,6 +1924,27 @@ namespace BattleCore
             m.LaidMen = n + pending;
             int oldCols = m.Cols, oldNominal = m.NominalCols;
             var figs = Formation.Layout(P.U, MenPerFigure, R);
+            // Г138: фронт сужается парами колонн — по одной с каждого края. Раскладка убирала колонну с правого края и центрировала строй
+            // заново: места всех оставшихся колонн уезжали на полколонны вбок (за рубку до 16 м), колонны, что бьются, оставались при
+            // противниках, остальные ехали за местами и вставали на соседей. Теперь при нечётной убыли лишняя колонна остаётся (чуть
+            // реже), пока не уйдёт вторая: середина строя и места оставшихся колонн не двигаются, линии лицом друг к другу тают
+            // одинаково с обоих концов и остаются друг против друга
+            int pairShift = -1; Footprint pairFp = null;
+            if (R.Men.TrimPairs && MenMode && Formation.FormOf(P.U) == Form.Line && oldCols == oldNominal && figs.Count > 0 && (!R.Men.TrimPairsMeleeOnly || m.InMelee)
+                && Math.Abs(P.Fp.Depth - Formation.Of(P.U, R).Depth) < 1e-9)   // только убыль от потерь: смена глубины строя (Г101) — новая раскладка целиком
+            {
+                int nc = figs.Max(f => f.File) + 1, diff0 = oldNominal - nc;
+                if (diff0 > 0 && diff0 % 2 == 1)
+                {
+                    // наименьшая численность, при которой колонн на одну больше
+                    var fm = Formation.For(P.U, R); var (fwM, _) = Formation.Shape(P.U, MenPerFigure, R);
+                    int n0 = (int)Math.Max(0, Js.Round(P.U.Soldiers)), rk = (int)Math.Min(fm.Ranks, n0);
+                    var uc = P.U.Clone(); uc.Soldiers = (double)nc * fwM * rk + 1;
+                    var figs2 = Formation.Layout(uc, MenPerFigure, R);
+                    if (figs2.Count > 0 && figs2.Max(f => f.File) + 1 == nc + 1) { figs = figs2; pairFp = Formation.Of(uc, R); nc++; }
+                }
+                if (oldNominal > nc && (oldNominal - nc) % 2 == 0) pairShift = (oldNominal - nc) / 2;
+            }
             var free = Enumerable.Range(0, m.Figs.Count).ToList();
             var bodies = new FigState[figs.Count];
             // колонны — по номеру файла и ряда (раскладка убирает файлы с края, остальные остаются своими), даже если колонн стало
@@ -1934,7 +1955,8 @@ namespace BattleCore
                 var had = new Dictionary<(int file, int rank), int>();
                 for (int q = 0; q < P.Figs.Count; q++) had[(P.Figs[q].File, P.Figs[q].Rank)] = q;
                 int shift = 0, newCols = figs.Count == 0 ? 0 : figs.Max(f => f.File) + 1;
-                if (R.Men.TrimBothEdges && MenMode && Formation.FormOf(P.U) == Form.Line && oldNominal > newCols)
+                if (pairShift >= 0) shift = pairShift;
+                else if (R.Men.TrimBothEdges && MenMode && Formation.FormOf(P.U) == Form.Line && oldNominal > newCols)
                 {
                     int diff = oldNominal - newCols; shift = diff / 2 + (diff % 2 == 1 && m.TrimFlip ? 1 : 0);
                     if (diff % 2 == 1) m.TrimFlip = !m.TrimFlip;
@@ -1958,7 +1980,7 @@ namespace BattleCore
             }
             for (int k = 0; k < figs.Count; k++) bodies[k].Face = figs[k].Face;   // Г106
             foreach (int q in free) m.Fallen.Add((m.Figs[q].X, m.Figs[q].Y));
-            P.Figs = figs; P.Fp = Formation.Of(P.U, R);
+            P.Figs = figs; P.Fp = pairFp ?? Formation.Of(P.U, R);
             m.Figs = bodies.ToList();
             m.Nominal = figs.Select(f => (f.X, f.Y, f.Rank, f.File)).ToList();
             m.NominalFp = new Footprint { Front = P.Fp.Front, Depth = P.Fp.Depth };
