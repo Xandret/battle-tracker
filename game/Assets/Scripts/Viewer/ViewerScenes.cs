@@ -68,6 +68,8 @@ namespace Journal.Viewer
             ("Двое: меч и щит", "infantry", 2, "infantry", 2, 5, 2.5, true, true, false, false, null, false),
             ("Пятеро на пятеро", "infantry", 5, "infantry", 5, 6, 3.5, true, true, false, false, null, false),
             ("Гвардия: десять на десять", "guard", 10, "guard", 10, 6, 4.5, true, true, false, false, null, false),
+            ("Двуручная секира", "guard", 3, "infantry", 3, 5, 3, true, true, false, false, null, false),
+            ("Булава сверху по щиту", "guard", 3, "infantry", 3, 5, 3, true, true, false, false, null, false),
             ("Гвардия против ополчения", "guard", 20, "militia", 40, 8, 5, true, true, false, false, null, false),
             ("Пехота: шестьдесят на шестьдесят", "infantry", 60, "infantry", 60, 10, 6, true, true, false, false, null, false),
             ("Стена пик против пехоты", "pikemen", 80, "infantry", 80, 30, 7, false, true, false, false, null, false),
@@ -79,8 +81,6 @@ namespace Journal.Viewer
             ("Бегство и брошенное оружие", "militia", 200, "knights", 100, 90, 14, false, true, false, true, null, false),
             ("Лучники: залп и щиты над головой", "archers", 60, "infantry", 80, 80, 50, true, false, false, false, null, false),
             ("Арбалет: выстрел и взвод", "crossbowmen", 40, "militia", 80, 70, 44, true, false, false, false, null, false),
-            ("Булава сверху по щиту", null, 0, null, 0, 8, 6, false, false, false, false, "нужен выбор оружия бойцу (шаг 2)", false),
-            ("Двуручная секира", null, 0, null, 0, 8, 6, false, false, false, false, "нужен выбор оружия бойцу (шаг 2)", false),
             ("Брод и мост", null, 0, null, 0, 8, 6, false, false, false, false, "нужна местность на полигоне", false),
             ("Стена и ворота", null, 0, null, 0, 8, 6, false, false, false, false, "нужна местность на полигоне", false),
             ("Стрелы в постройку и в лес", null, 0, null, 0, 8, 6, false, false, false, false, "нужна местность на полигоне", false),
@@ -90,7 +90,13 @@ namespace Journal.Viewer
         // Два зала (одному бою — одни правила): 0 — «пары» (первые PolyPairs станций: 2–10 бойцов в один ряд, без командира и свиты,
         // потери замедлены сильнее — у малого отряда в бой вступают все, урон по столу не делится на долю вступивших);
         // 1 — «строи» (остальные станции, сеткой 5 в ряд)
-        public const int PolyPairs = 3;
+        public const int PolyPairs = 5;
+        // оружие станции (только облик, движок оружия не знает): своим — это оружие; noShield — без щита (двуручное)
+        static readonly Dictionary<string, (string w, bool noShield)> PolyWeapon = new Dictionary<string, (string, bool)>
+        { ["Двуручная секира"] = ("daneaxe", true), ["Булава сверху по щиту"] = ("mace", false) };
+        // по номеру отряда полигона (100 + 2·станция — свои)
+        public static readonly Dictionary<int, (string w, bool noShield)> PolyKit = PolyDefs.Select((d, i) => (d, i)).Where(x => PolyWeapon.ContainsKey(x.d.name))
+            .ToDictionary(x => 100 + 2 * x.i, x => PolyWeapon[x.d.name]);
         const double PolyX0 = 80, PolyY0 = 90, PolyDx = 120, PolyDy = 130; const int PolyCols = 5;
         public const double PolyLossK = 0.04, PolyPairLossK = 0.008;   // Rules.Men.ShowLossK: потери рукопашной замедлены для показа
         static (double x, double y) PolyAt(int i) => i < PolyPairs ? (30 + i * 30, 30) : (PolyX0 + (i - PolyPairs) % PolyCols * PolyDx, PolyY0 + (i - PolyPairs) / PolyCols * PolyDy);

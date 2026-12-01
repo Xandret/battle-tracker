@@ -144,6 +144,14 @@ namespace Journal.Viewer
             {
                 looks[i] = Kits.LookOf(r.Units[i].Tpl, r.Units[i].Type);
                 kits[i] = Kits.Of(r.Units[i].Id, looks[i], ForceStyle ?? r.Units[i].Style);
+                // полигон: станции с заданным оружием (двуручная секира, булава) — облик меняем здесь, движок оружия не знает
+                if (r.Name != null && r.Name.StartsWith("Полигон") && ViewerScenes.PolyKit.TryGetValue(r.Units[i].Id, out var pk))
+                    for (int j = 0; j < kits[i].Length; j++)
+                    {
+                        var k = kits[i][j].Copy(); k.Weapon = pk.w; k.Base = Kits.Base(pk.w);
+                        if (pk.noShield) { k.ShieldTop = null; k.ShieldFlat = null; }
+                        kits[i][j] = k;
+                    }
                 lowL[i] = new List<float>(); arrowsOf[i] = new List<int>();
                 PickCommand(i);
             }
