@@ -468,6 +468,47 @@ namespace Journal.Viewer
         // Out — исход своего удара (Г138: 1 мимо, 2 на щит, 3 отбит, 4 на доспех, 5 ранен, 6 пал), Side — сторона удара (0 слева, 1 справа),
         // Reach — расстояние до цели удара, м (0 — неизвестно): оружие останавливается на цели, а не проходит сквозь неё (Алекс 01.12.2026)
         int curFi;   // кадр записи, который сейчас рисуем (для расстояния до противника)
+        // Алекс 01.12.2026: пика — не дальше PikeCone от курса строя (иначе древки задних шеренг ложатся поперёк строя);
+        // опущенное древко останавливается у первого врага на пути, а не проходит сквозь него
+        const float PikeCone = 20 * Mathf.Deg2Rad;
+        float curCourse; bool curCourseOk;   // курс строя — средний курс бойцов отряда
+        int gridFrame = -1; readonly Dictionary<long, int> gHead = new Dictionary<long, int>(); readonly List<float> gX = new List<float>(), gY = new List<float>(); readonly List<int> gNext = new List<int>(), gFac = new List<int>();
+        static long GKey(int cx, int cy) => (long)cx << 32 | (uint)cy;
+        void BuildGrid(int fi)
+        {
+            gridFrame = fi; gHead.Clear(); gX.Clear(); gY.Clear(); gNext.Clear(); gFac.Clear();
+            if (fi >= rec.Men.Count) return;
+            var fr = rec.Men[fi];
+            for (int u = 0; u < fr.Length; u++)
+            {
+                var mf = fr[u]; if (mf?.Xyh == null) continue; int fac = rec.Units[u].Faction;
+                for (int id = 1; 3 * id + 1 < mf.Xyh.Length; id++)
+                {
+                    float x = mf.Xyh[3 * id]; if (float.IsNaN(x)) continue; float y = mf.Xyh[3 * id + 1];
+                    long k = GKey(Mathf.FloorToInt(x / 2), Mathf.FloorToInt(y / 2));
+                    gNext.Add(gHead.TryGetValue(k, out int h) ? h : -1); gHead[k] = gX.Count; gX.Add(x); gY.Add(y); gFac.Add(fac);
+                }
+            }
+        }
+        // ближайший враг на луче (dx, dy) от (x, y) не дальше len: расстояние вдоль луча, м; −1 — никого
+        float FirstFoe(float x, float y, float dx, float dy, float len, int fac)
+        {
+            if (gridFrame != curFi) BuildGrid(curFi);
+            float ex = x + dx * len, ey = y + dy * len, best = -1;
+            int x0 = Mathf.FloorToInt((Mathf.Min(x, ex) - 0.4f) / 2), x1 = Mathf.FloorToInt((Mathf.Max(x, ex) + 0.4f) / 2), y0 = Mathf.FloorToInt((Mathf.Min(y, ey) - 0.4f) / 2), y1 = Mathf.FloorToInt((Mathf.Max(y, ey) + 0.4f) / 2);
+            for (int cx = x0; cx <= x1; cx++) for (int cy = y0; cy <= y1; cy++)
+            {
+                if (!gHead.TryGetValue(GKey(cx, cy), out int i)) continue;
+                for (; i >= 0; i = gNext[i])
+                {
+                    if (gFac[i] == fac) continue;
+                    float px = gX[i] - x, py = gY[i] - y, f = px * dx + py * dy;
+                    if (f < 0.3f || f > len || Mathf.Abs(px * dy - py * dx) > 0.42f) continue;
+                    if (best < 0 || f < best) best = f;
+                }
+            }
+            return best;
+        }
         // Г138, бой двоих: Kind — вид удара из движка (1 колющий, 2 рубящий, 3 сверху; 0 — выбирает рисунок); WPar — удар отбит оружием;
         // Low — копьё или пика опущены (из движка); Hurt — ранен, но в строю: 1 + зона | сторона << 3; LanceLost, SwordAt — всадник сломал
         // или бросил копьё и когда меч в руке (NaN — копьё при нём)
@@ -681,6 +722,7 @@ namespace Journal.Viewer
                     Kit = id == cmd ? cmdKit[ui] : gset != null && gset.Contains(id) ? guardKits[ui][id % guardKits[ui].Length] : ks[(int)(H(seed, 4) * ks.Length)] });
             }
             if (!anyVis) return;
+            { float sx = 0, sy = 0; foreach (var mm in M) { sx += Mathf.Sin(mm.Face); sy += Mathf.Cos(mm.Face); } curCourseOk = sx * sx + sy * sy > 0.25f * M.Count * M.Count; curCourse = Mathf.Atan2(sx, sy); }
             // рукопашная: в теле у врага бьют передние (ближе к врагу, чем 1,6 шеренги от самого переднего); остальные напирают
             var ef = flee ? null : eng[ui];
             if (rec.MenMelee) MenMelee(m0, m1, q, t);
@@ -1165,10 +1207,28 @@ namespace Journal.Viewer
             else if (W2 != null && m.Mel && !m.Atk) W2 = new[] { W2[0], W2[1] + 0.03f * Mathf.Sin(t * 2.9f + ph0 * 5), W2[2] + 0.1f * Mathf.Sin(t * 3.4f + ph0 * 6.283f), W2[3], W2[4] };   // Р9: остриё ходит
             else if (W2 != null && step != 0) W2 = new[] { W2[0], W2[1], W2[2] + 0.03f * step, W2[3], W2[4] };
             // оружие не проходит сквозь противника (Алекс 01.12.2026) — ни в ударе, ни в стойке: остриё не дальше, чем «до врага минус запас»
+            bool poleLow = rec.Pairs && !horse && W2 != null && wpn != null && Thrust(wb) && (m.Low || m.Atk);
+            // пика — не дальше PikeCone от курса строя (с поворотом корпуса и качанием древка)
+            if (poleLow && wb == "pike" && curCourseOk)
+            {
+                float d = Mathf.DeltaAngle(curCourse * Mathf.Rad2Deg, (m.Face + rot + W2[2]) * Mathf.Rad2Deg) * Mathf.Deg2Rad, c = Mathf.Clamp(d, -PikeCone, PikeCone) - d;
+                if (c != 0) W2 = new[] { W2[0], W2[1], W2[2] + c, W2[3], W2[4] };
+            }
             if (m.Reach > 0.3f && W2 != null && wpn != null)
             {
                 bool lng = Thrust(wb) || wb == "halberd" || wb == "naginata";
                 W2 = Stop(W2, wpn, oy, m.Reach - StopAt(m.Atk && !bash && !feint ? ap : -1, kind, m.Out, lng ? 0.75f : 0.45f), lng ? 0.5f : 0.25f);
+            }
+            // опущенное древко — до первого врага на пути (от кисти вдоль древка): круче к земле, а если мало — кисть назад
+            if (poleLow)
+            {
+                var hp = Mm.T(W2[0], W2[1]).R(W2[2]); float len0 = -men.Get("weapon/" + wpn).Y0;
+                float f1 = len0 > 0.5f ? FirstFoe(hp.e, hp.f, -hp.c, -hp.d, len0 * W2[4] + 0.2f, rec.Units[curUnit].Faction) : -1;
+                if (f1 > 0)
+                {
+                    float want = Mathf.Max(0.1f, f1 - 0.2f), sy = Mathf.Max(Mathf.Min(W2[4], 0.3f), Mathf.Min(W2[4], want / len0));
+                    W2 = new[] { W2[0], W2[1] + Mathf.Max(0, sy * len0 - want), W2[2], W2[3], sy };
+                }
             }
             // плоский боец (В18); стрелок в рукопашной держит запасное оружие одной рукой
             float sway = walking && !m.Atk ? (m.Sp > 2.6f ? 0.11f : 0.07f) * step : 0;
