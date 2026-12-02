@@ -413,6 +413,27 @@ namespace BattleCore
             // (в сомкнутой линии сбоку стоит сосед — заходят только к крайним). Удар сбоку щитом не принять (FlankNoShield): доля
             // «на щит» уходит как у бойца без щита. На потери не влияет — их по-прежнему даёт стол
             public bool FlankHelp = true, FlankNoShield = true; public double FlankSeekM = 8; public int FlankMaxMen = 40, FlankPerSide = 1;
+            // Г138, боёвка по зонам (Алекс 03.12.2026). Счёт потерь — стола; меняется рисунок: куда попало и чем кончилось.
+            // Доспех зоны (ZoneArmor): 0…1 по роду войск — голова, корпус, ноги (Unit.ZoneArmor — своё у отряда; конструктора Г137 ещё
+            // нет). Удар без потерь, не принятый щитом и оружием: «на доспех» — с долей доспех зоны × ArmorHitK, иначе мимо. Удар с
+            // потерей: «сперва ранен» — с долей WoundFirstShare × (WoundArmorBase + WoundArmorK × доспех зоны), иначе пал сразу
+            public bool ZoneArmor = true; public double ArmorHitK = 0.6, WoundArmorBase = 0.4, WoundArmorK = 0.75;   // 0,4 + 0,75 × доспех: корпус пехоты (0,8) — прежняя доля; больше нельзя — раненые ждут второго удара, потери отстают от стола (Г62)
+            public double[] ArmorFoot = { 0.7, 0.8, 0.3 }, ArmorPike = { 0.7, 0.7, 0.3 }, ArmorArcher = { 0.3, 0.3, 0.1 }, ArmorHorse = { 0.9, 0.9, 0.7 };
+            // Стрела по зонам (ArrowMarks): у бойца, в которого попала стрела, — событие Man.ArrowAt (время), ArrowZone (0 голова,
+            // 1 корпус, 2 ноги, 3 конь), ArrowRel (откуда прилетела, градусы от курса тела, плюс — справа), ArrowOut (2 на щит,
+            // 4 на доспех, 5 ранен и выбыл, 6 убит), ArrowN (счётчик). Выбыл или нет, убит или ранен — решает стол, как было;
+            // «на щит» у не выбывшего — если щит есть, стрела спереди (не дальше ArrowShieldDeg от курса) и выпала доля зоны
+            // ArrowShield (голова, корпус, ноги), иначе «на доспех». Жребий — хешем, генератор боя не тратится
+            public bool ArrowMarks = true; public double ArrowShieldDeg = 75; public double[] ArrowShield = { 0.35, 0.65, 0.2 };
+            // Запасное оружие стрелка (SideArm): в рукопашной стрелок убирает лук и достаёт клинок за DrawSideArmSec — до
+            // Man.SideArmAt не бьёт; лук снова в руках, когда отряд простоял вне боя BowBackSec (SideArmAt = NaN)
+            public bool SideArm = true; public double DrawSideArmSec = 1.2, BowBackSec = 3;
+            // Г138, конь и всадник — два тела (Г125; Алекс 03.12.2026: «бери коня»). Счёт потерь — стола: выбыл один человек.
+            // Удар в рукопашной по конному приходит в коня с долей HorseHitShare (зона 3; щитом и оружием не принять, «на доспех» —
+            // HorseBodyArmor × ArmorHitK); у стрелы зона «конь» — по геометрии, как была. Пал конь — всадник выбывает с ним
+            // (Death.HorseDown, Part «horse»). Пал всадник — конь без всадника (Battle.LooseHorses) уходит прочь от ближайшего врага
+            // рысью LooseHorseMps и через LooseHorseSec исчезает: в бою не участвует, никого не толкает, мишенью не служит
+            public bool HorseRider = true; public double HorseHitShare = 0.3, HorseBodyArmor = 0.4, LooseHorseMps = 6, LooseHorseAccel = 3, LooseHorseSec = 10;
             public bool PairByWeapon = true; public double WeaponLenFoot = 0.9, WeaponLenPike = 4.2, WeaponLenHorse = 0.9, PairGapLenK = 0.7, StepInMaxMps = 4, StepBackMps = 2.5;
             public double PairReachM = 1.4;   // достаёт с шагом в удар: зазор PairGapM + шаг StepInM (вместо ReachM)
             public double PairGapM = 0.9, StepInM = 0.4, StepInSec = 0.25, StepBackSec = 0.75;   // прежние выпады по синусоиде (Г78, LungeAmpM) в парах выключены

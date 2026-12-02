@@ -43,6 +43,9 @@ namespace BattleCore
         // Б2 (Г83): с кем бьётся (враг в досягаемости, null — ни с кем), когда последний раз ударил и когда принял удар на
         // щит (часы боя, NaN — не было) — для рисунка; NextSwing, SwingN — ритм ударов
         public Man Foe;
+        // Г138, стрела по зонам: последнее попадание стрелы в бойца (Men.ArrowMarks); NaN — не было
+        public double ArrowAt = double.NaN, ArrowRel; public byte ArrowZone, ArrowOut; public int ArrowN;
+        public double SideArmAt = double.NaN;   // Г138: стрелок в рукопашной — с этого времени клинок в руке (до него достаёт); NaN — лук
         public Man Help; public int HelpSide; public double HelpR;   // Г138 (Д9): заходит сбоку к этому врагу (он бьётся с товарищем): с какого бока (±1) и на каком расстоянии между центрами
         // Г138: свой удар — с начала замаха StT0 до конца возврата StT2 (касание StT1, оружие на цели до StTh); NaN — удара нет.
         // StKind: 0 колющий, 1 рубящий, 2 сверху; StSide: 0 слева, 1 справа; StZone: 0 голова, 1 корпус, 2 ноги;
@@ -112,6 +115,16 @@ namespace BattleCore
         static Rules.FormationR Grid(Unit u, Rules r) => Formation.For(u, r);   // Г106: с разомкнутыми рядами — шаг и глубина шире
         // Г87: тел на men человек при k человек в теле; полудлина капсулы тела вдоль колонны (конь — своя, плюс k − 1 рядов)
         internal static int BodiesOf(double men, int k) => (int)Math.Ceiling(Math.Max(0, Math.Round(men)) / Math.Max(1, k));
+        // Г138: стрелок (в рукопашной берёт запасное оружие)
+        public static bool IsShooter(Unit u) => u.Type == "archer" || u.Weapon == "ranged";
+        // Г138: доспех зоны 0…1 (0 голова, 1 корпус, 2 ноги)
+        public static double ZoneArmor(Unit u, int zone, Rules r)
+        {
+            var MR = r.Men; if (zone == 3) return MR.HorseBodyArmor;   // конь
+            zone = Math.Max(0, Math.Min(2, zone));
+            var a = u.ZoneArmor != null && u.ZoneArmor.Length == 3 ? u.ZoneArmor : Units.IsPike(u) ? MR.ArmorPike : IsShooter(u) ? MR.ArmorArcher : BattleMap.IsHorse(u) ? MR.ArmorHorse : MR.ArmorFoot;
+            return Math.Max(0, Math.Min(1, a[zone]));
+        }
         // Г138: есть ли у бойцов отряда щит (исход удара «на щит», рисунок)
         public static bool HasShield(Unit u, Rules r)
         {

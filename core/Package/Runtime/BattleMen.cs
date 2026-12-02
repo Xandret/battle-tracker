@@ -402,12 +402,14 @@ namespace BattleCore
                 // копья конницы: отряд вне схватки LanceBackSec — копья снова при всадниках
                 if (m.InMelee) m.OutOfMeleeSince = double.NaN; else if (double.IsNaN(m.OutOfMeleeSince)) m.OutOfMeleeSince = t;
                 bool lanceBack = cavM && !m.InMelee && t - m.OutOfMeleeSince >= MR.LanceBackSec;
+                bool bowBack = !m.InMelee && t - m.OutOfMeleeSince >= MR.BowBackSec;   // стрелок снова берёт лук
                 foreach (var x in m.Men)
                 {
                     if (!x.Alive) continue;
                     if (x.Doomed && !x.Hurt && !lethal.Contains(x)) x.Doomed = false;
                     if (x.Doomed) n++;
                     if (lanceBack && !double.IsNaN(x.LanceLostAt)) { x.LanceLostAt = double.NaN; x.SwordAt = double.NaN; }
+                    if (bowBack && !double.IsNaN(x.SideArmAt)) x.SideArmAt = double.NaN;
                     // копьё пехоты: опущено на того, с кем бьётся (или на цель своего удара); у задних шеренг и вне боя — вертикально
                     var aim = x.Foe != null && x.Foe.Alive ? x.Foe : !double.IsNaN(x.StT0) && t < x.StT2 && x.StTarget != null && x.StTarget.Alive ? x.StTarget : null;
                     x.SpearLow = !cavM && aim != null && x.Row < lowRanks && x.DownLeft <= 0 && !m.Fleeing; x.SpearAt = x.SpearLow ? aim : null;
@@ -463,6 +465,8 @@ namespace BattleCore
                 if (d == null || !a.Alive || !d.Alive || !Alive(am) || dm.Gone || a.DownLeft > 0) continue;
                 if (!double.IsNaN(a.StT0) && t < a.StT2) continue;   // свой удар ещё идёт
                 if (double.IsNaN(a.NextSwing) || a.NextSwing < t - MR.SwingSec) a.NextSwing = t + MR.SwingSec * 0.5 * MoveSim.Hash01(am.P.U.Id, a.Id, 18);
+                // стрелок в рукопашной: сперва убирает лук и достаёт клинок
+                if (MR.SideArm && double.IsNaN(a.SideArmAt) && Soldiers.IsShooter(am.P.U)) { a.SideArmAt = t + MR.DrawSideArmSec; a.NextSwing = Math.Max(a.NextSwing, a.SideArmAt); }
                 if (a.NextSwing >= t + dt) continue;
                 double h1 = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 21);
                 // очередь в паре: противник замахнулся на меня или держит оружие на мне — жду конца удержания; сцепка — жду её конца
@@ -494,6 +498,8 @@ namespace BattleCore
                 // зона, вид, сторона: в голову — чаще сверху; пика и копьё — колют
                 double hz = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 23), hk = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 24);
                 a.StZone = (byte)(hz < 0.25 ? 0 : hz < 0.8 ? 1 : 2);
+                bool horseHit = MR.HorseRider && BattleMap.IsHorse((MoverOfMan(d, dm) ?? dm).P.U) && MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 27) < MR.HorseHitShare;
+                if (horseHit) a.StZone = 3;   // удар в коня
                 bool pikeA = bodyOf.TryGetValue(am, out var bz) && bz.pike;
                 a.StKind = (byte)(pikeA ? 0 : a.StZone == 0 ? (hk < 0.7 ? 2 : 1) : hk < 0.35 ? 0 : 1);
                 a.StSide = (byte)(MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 25) < 0.5 ? 0 : 1);
@@ -504,14 +510,15 @@ namespace BattleCore
                 else if (!d.Doomed && Owed(dm) - dn >= 1)
                 {
                     d.Doomed = true; doomedOf[dm] = dn + 1; lethal.Add(d);
-                    a.StOut = (byte)(ho < MR.WoundFirstShare ? 5 : 6);
+                    a.StOut = (byte)(ho < (MR.ZoneArmor ? Math.Min(1, MR.WoundFirstShare * (MR.WoundArmorBase + MR.WoundArmorK * Soldiers.ZoneArmor((MoverOfMan(d, dm) ?? dm).P.U, a.StZone, R))) : MR.WoundFirstShare) ? 5 : 6);   // доспех зоны: чаще «сперва ранен»
                 }
                 else
                 {
                     // без потерь: на щит, отбит оружием, на доспех, мимо; у цели без щита «на щит» не бывает
-                    bool shD = Soldiers.HasShield((MoverOfMan(d, dm) ?? dm).P.U, R) && !(MR.FlankNoShield && a.Help == d);   // Д9: удар сбоку щитом не принять
-                    double sh = shD ? MR.ShieldShare : 0, wp = MR.WeaponShare + (shD ? 0 : MR.ShieldShare * MR.NoShieldToWeapon);
-                    a.StOut = (byte)(ho < sh ? 2 : ho < sh + wp ? 3 : ho < sh + wp + MR.ArmorShare ? 4 : 1);
+                    bool shD = !horseHit && Soldiers.HasShield((MoverOfMan(d, dm) ?? dm).P.U, R) && !(MR.FlankNoShield && a.Help == d);   // Д9: удар сбоку щитом не принять
+                    double sh = shD ? MR.ShieldShare : 0, wp = horseHit ? 0 : MR.WeaponShare + (shD ? 0 : MR.ShieldShare * MR.NoShieldToWeapon);
+                    double arm = MR.ZoneArmor ? Math.Max(0, 1 - sh - wp) * Math.Min(1, Soldiers.ZoneArmor((MoverOfMan(d, dm) ?? dm).P.U, a.StZone, R) * MR.ArmorHitK) : MR.ArmorShare;   // доспех зоны
+                    a.StOut = (byte)(ho < sh ? 2 : ho < sh + wp ? 3 : ho < sh + wp + arm ? 4 : 1);
                 }
                 // цели — тот же удар: ближайший по времени входящий
                 if (double.IsNaN(d.InT1) || d.InFrom == null || !d.InFrom.Alive || t >= d.InTh || a.StT1 < d.InT1)
@@ -539,9 +546,40 @@ namespace BattleCore
             Deaths.Add(new Death
             {
                 X = x.X, Y = x.Y, T = t, Facing = x.Facing + (look() - 0.5) * 60, Dir = Math.Atan2(uy, ux) * 180 / Math.PI + (look() - 0.5) * 50,
-                UnitId = m.P.U.Id, ManId = x.Id, Part = u < 0.25 ? "head" : u < 0.8 ? "torso" : "legs",
+                UnitId = m.P.U.Id, ManId = x.Id, Part = zone == 3 ? "horse" : u < 0.25 ? "head" : u < 0.8 ? "torso" : "legs", Src = (byte)(zone >= 0 ? 2 : 0),
                 Killed = MoveSim.Hash01(m.P.U.Id, x.Id, 16) < KilledShare(m),
             });
+        }
+
+        // Г138: конь и всадник. Новые павшие конных отрядов: пал конь — пометка HorseDown; пал всадник — конь без всадника
+        public List<LooseHorse> LooseHorses = new List<LooseHorse>(); public int LooseHorsesTotal;
+        int horseSeen;
+        void HorsesStep(double t, double dt)
+        {
+            var MR = R.Men;
+            if (!MR.HorseRider) { horseSeen = Deaths.Count; LooseHorses.Clear(); return; }
+            for (; horseSeen < Deaths.Count; horseSeen++)
+            {
+                var d = Deaths[horseSeen];
+                Mover m = null; foreach (var q in Movers) if (q.P.U.Id == d.UnitId) { m = q; break; }
+                if (m == null || !BattleMap.IsHorse(m.P.U)) continue;
+                // павший без известной зоны (раскладка потерь) — в коня с той же долей, что удар
+                if (d.Src == 0 && d.Part != "horse" && MoveSim.Hash01(d.UnitId, d.ManId * 131 + horseSeen, 28) < MR.HorseHitShare) d.Part = "horse";
+                if (d.Part == "horse") { d.HorseDown = true; Deaths[horseSeen] = d; continue; }
+                // прочь от ближайшего вражеского отряда (нет такого — в тыл своего): колонна в охвате стоит за врагом, её «тыл» вёл бы сквозь него
+                double away = m.P.Facing + 180, bd = double.MaxValue;
+                foreach (var q in Movers) if (OnField(q) && Alive(q) && Enemies(q.P.U, m.P.U)) { double dd = JsMath.Hypot(q.P.X - d.X, q.P.Y - d.Y); if (dd < bd && dd > 1e-6) { bd = dd; away = MoveSim.HeadingOf(d.X - q.P.X, d.Y - q.P.Y); } }
+                LooseHorses.Add(new LooseHorse { Id = ++LooseHorsesTotal, UnitId = d.UnitId, ManId = d.ManId, X = d.X, Y = d.Y, Facing = m.P.Facing, T0 = d.T,
+                    Dir = MoveSim.Norm(away + (MoveSim.Hash01(d.UnitId, d.ManId * 131 + horseSeen, 29) - 0.5) * 70) });
+            }
+            for (int i = LooseHorses.Count - 1; i >= 0; i--)
+            {
+                var h = LooseHorses[i];
+                if (t + dt - h.T0 > MR.LooseHorseSec) { LooseHorses.RemoveAt(i); continue; }
+                double a = h.Dir * Math.PI / 180, ux = Math.Sin(a), uy = -Math.Cos(a), v = Math.Min(MR.LooseHorseMps, Math.Sqrt(h.Vx * h.Vx + h.Vy * h.Vy) + MR.LooseHorseAccel * dt);
+                h.Vx = ux * v; h.Vy = uy * v; h.X += h.Vx * dt; h.Y += h.Vy * dt;
+                h.Facing = MoveSim.Norm(h.Facing + Math.Max(-120 * dt, Math.Min(120 * dt, MoveSim.AngleDiff(h.Facing, h.Dir))));
+            }
         }
 
         // Кого бьют бойцы врага (для раскладки: ударов не хватило — падают первыми они)
