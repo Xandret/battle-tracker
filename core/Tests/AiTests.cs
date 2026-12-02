@@ -458,6 +458,96 @@ static class AiTests
             True(sideHits[0] > 15 && onShield == 0, $"ударов сбоку {sideHits[0]}, из них «на щит» {onShield}");
             True(both[1] == 0, $"без правила: шагов с бойцами по обоим бокам {both[1]}, ударов сбоку {sideHits[1]}");
         });
+
+        yield return ("Г138, стрела по зонам: у бойцов пехоты под стрелами — события попаданий: у живых «на щит» и «на доспех», у выбывших «ранен» и «убит», зоны разные; у отряда без щита «на щит» нет; потери и число стрел те же, что без правила (генератор боя не тронут)", () =>
+        {
+            bool was = R.Men.ArrowMarks; var loss = new double[3]; var arrows = new long[3]; var outs = new int[3, 7]; var zones = new HashSet<int>();
+            try
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    R.Men.ArrowMarks = c != 2;
+                    var bt = New(94, 600, 600);
+                    var ua = U("archers", 1, "Лучники", 300, 1); var ub = U("infantry", 2, "Пехота", 300, 2); if (c == 1) ub.Shield = 0;
+                    var a = bt.Add(ua, 300, 240, 180); var b = bt.Add(ub, 300, 345, 0);
+                    bt.Order(a, Attack(2));
+                    var seen = new HashSet<(int, int)>();
+                    bt.Turn(tt => { foreach (var x in b.Men) if (!double.IsNaN(x.ArrowAt) && seen.Add((x.Id, x.ArrowN))) { outs[c, x.ArrowOut]++; if (c == 0) zones.Add(x.ArrowZone); } });
+                    // исход выбывшего ставится в том же шаге, что и попадание — добираем по итогу
+                    outs[c, 0] = bt.Deaths.Count(q => q.UnitId == 2 && q.Part != null);
+                    loss[c] = 300 - b.P.U.Soldiers; arrows[c] = bt.Shots.Arrows;
+                }
+            }
+            finally { R.Men.ArrowMarks = was; }
+            True(arrows[0] > 100 && loss[0] >= 3, $"стрел {arrows[0]}, выбыло {loss[0]:0}");
+            True(outs[0, 2] > 5 && outs[0, 4] > 5 && outs[0, 0] >= 3 && outs[0, 5] + outs[0, 6] >= 3 && zones.Count >= 3, $"со щитом: на щит {outs[0, 2]}, на доспех {outs[0, 4]}, у выбывших: ранен {outs[0, 5]}, убит {outs[0, 6]}, записей о павших {outs[0, 0]}, зон {zones.Count}");
+            True(outs[1, 2] == 0 && outs[1, 4] > 5, $"без щита: на щит {outs[1, 2]}, на доспех {outs[1, 4]}");
+            True(loss[0] == loss[2] && arrows[0] == arrows[2] && outs[2, 2] + outs[2, 4] == 0, $"с правилом и без: потери {loss[0]:0} и {loss[2]:0}, стрел {arrows[0]} и {arrows[2]}");
+        });
+
+        yield return ("Г138, запасное оружие и доспех зоны: лучники в рукопашной не бьют, пока не достали клинок (SideArmAt у каждого бившего, замах не раньше); удары пехоты по лучникам «на доспех» приходят реже, чем по пехоте", () =>
+        {
+            double wasK = R.Men.ShowLossK; var armor = new int[2]; var noLoss = new int[2]; int early = 0, swung = 0, noArm = 0;
+            try
+            {
+                R.Men.ShowLossK = 0.02;
+                for (int c = 0; c < 2; c++)
+                {
+                    var bt = New(93, 400, 400);
+                    var ua = U("infantry", 1, "Пехота", 150, 1); var ub = U(c == 0 ? "archers" : "infantry", 2, "Цель", 150, 2);
+                    var a = bt.Add(ua, 200, 215, 0); var b = bt.Add(ub, 200, 185, 180);
+                    bt.Order(a, Attack(2)); if (c == 1) bt.Order(b, Attack(1));
+                    var seen = new HashSet<(int, int, double)>();
+                    bt.Turn(tt =>
+                    {
+                        foreach (var x in a.Men) if (x.Alive && !double.IsNaN(x.StT0) && seen.Add((1, x.Id, x.StT0)) && x.StOut != 5 && x.StOut != 6 && x.StOut != 2 && x.StOut != 3) { noLoss[c]++; if (x.StOut == 4) armor[c]++; }
+                        if (c == 0) foreach (var x in b.Men) if (x.Alive && !double.IsNaN(x.StT0) && seen.Add((2, x.Id, x.StT0))) { swung++; if (double.IsNaN(x.SideArmAt)) noArm++; else if (x.StT0 < x.SideArmAt - 1e-6) early++; }
+                    });
+                }
+            }
+            finally { R.Men.ShowLossK = wasK; }
+            True(swung > 30 && noArm == 0 && early == 0, $"замахов лучников {swung}, без клинка {noArm}, раньше срока {early}");
+            True(noLoss[0] > 50 && noLoss[1] > 50 && armor[0] * 1.5 * noLoss[1] < armor[1] * (double)noLoss[0], $"«на доспех» из ударов мимо щита и оружия: по лучникам {armor[0]} из {noLoss[0]}, по пехоте {armor[1]} из {noLoss[1]}");
+        });
+
+        yield return ("Г138, конь и всадник: рыцари в рубке с пехотой — у каждого павшего либо пал конь (HorseDown, 15–50 % павших), либо остался конь без всадника; такой конь уходит от врага, живёт не дольше LooseHorseSec; удары «в коня» (зона 3) щитом не принимаются; потери те же, что без правила (в пределах 15 %: без сцепок оружием удары идут в другом ритме)", () =>
+        {
+            bool was = R.Men.HorseRider; var loss = new (double a, double b)[2];
+            int down = 0, total = 0, deaths = 0, zone3 = 0, zone3Shield = 0, stale = 0, toFoe = 0, seenH = 0;
+            try
+            {
+                for (int c = 0; c < 2; c++)
+                {
+                    R.Men.HorseRider = c == 0;
+                    var bt = New(92, 600, 600);
+                    var a = bt.Add(U("knights", 1, "Рыцари", 200, 1), 300, 340, 0); var b = bt.Add(U("infantry", 2, "Пехота", 400, 2), 300, 280, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                    var seen = new HashSet<(int, double)>(); var first = new Dictionary<int, (double x, double y, double d)>(); double now = 0;
+                    bt.Turn(tt =>
+                    {
+                        now = tt;
+                        if (c != 0) return;
+                        foreach (var x in b.Men) if (x.Alive && !double.IsNaN(x.StT0) && seen.Add((x.Id, x.StT0)) && x.StZone == 3) { zone3++; if (x.StOut == 2 || x.StOut == 3) zone3Shield++; }
+                        foreach (var h in bt.LooseHorses)
+                        {
+                            double dd = JsMath.Hypot(h.X - b.P.X, h.Y - b.P.Y);
+                            if (!first.ContainsKey(h.Id)) { first[h.Id] = (h.X, h.Y, dd); seenH++; }
+                            else if (tt - h.T0 > 4 && dd < first[h.Id].d) toFoe++;
+                            if (tt - h.T0 > R.Men.LooseHorseSec + 1) stale++;
+                        }
+                    });
+                    loss[c] = (200 - a.P.U.Soldiers, 400 - b.P.U.Soldiers);
+                    if (c == 0) { deaths = bt.Deaths.Count(q => q.UnitId == 1); down = bt.Deaths.Count(q => q.UnitId == 1 && q.HorseDown); total = bt.LooseHorsesTotal; }
+                    else True(bt.LooseHorsesTotal == 0 && bt.Deaths.All(q => !q.HorseDown), "без правила появились кони без всадников");
+                }
+            }
+            finally { R.Men.HorseRider = was; }
+            True(deaths >= 10 && down + total <= deaths && down + total >= deaths - 3, $"павших рыцарей {deaths}: пал конь {down}, коней без всадника {total} (снятые раскладкой в конце хода разбираются первым шагом следующего)");
+            True(down >= deaths * 0.15 && down <= deaths * 0.5, $"доля «пал конь»: {down} из {deaths}");
+            True(seenH >= total * 0.9 && stale == 0 && toFoe == 0, $"коней без всадника видно {seenH} из {total}; живут дольше срока {stale}, идут к врагу {toFoe}");
+            True(zone3 > 20 && zone3Shield == 0, $"ударов в коня {zone3}, из них на щит или оружие {zone3Shield}");
+            True(Math.Abs(loss[0].a - loss[1].a) <= Math.Max(4, loss[1].a * 0.15) && Math.Abs(loss[0].b - loss[1].b) <= Math.Max(4, loss[1].b * 0.15), $"потери с правилом {loss[0].a:0}/{loss[0].b:0}, без него {loss[1].a:0}/{loss[1].b:0}");
+        });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));
     static AiKind TaskOfKind(this Mover m, Battle bt) => bt.TaskOf(m).Kind;

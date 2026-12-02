@@ -609,6 +609,7 @@ namespace BattleCore
             Prof.Add(4, ref pb);
             foreach (var v in Volleys) if (!shotThisTurn.Contains(v)) shotThisTurn.Add(v);
             if ((k + 1) % contactEvery == 0) foreach (var m in Movers) Relayout(m);
+            HorsesStep(t, dt);   // Г138: кони без всадников
             Prof.Add(5, ref pb);
             stepK = k + 1;
             frame?.Invoke(stepK * dt);

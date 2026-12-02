@@ -43,7 +43,9 @@ namespace BattleCore
         public int UnitId; public byte End;   // End: 0 земля, 1 выбил, 2 удержали броня/щит, 3 ветви, 4 за край карты, 5 постройка или вал (Г103)
     }
     // Павший (Г67): где упал, когда (часы боя), чей, куда смотрел, откуда пришёл удар, во что попало
-    public struct Death { public double X, Y, T, Facing, Dir; public int UnitId, ManId; public string Part; public bool Killed; }   // ManId — номер бойца (Г75), 0 — неизвестен
+    public struct Death { public double X, Y, T, Facing, Dir; public int UnitId, ManId; public string Part; public bool Killed; public byte Src; public bool HorseDown; }   // Src: 1 стрела, 2 удар с зоной, 0 иное; HorseDown (Г138) — пал конь, всадник с ним
+    // Г138: конь без всадника — уходит в тыл своего отряда и исчезает; Id — по порядку с начала боя
+    public sealed class LooseHorse { public int Id, UnitId, ManId; public double X, Y, Vx, Vy, Facing, T0, Dir; }   // ManId — номер бойца (Г75), 0 — неизвестен
 
     public sealed partial class Battle
     {
@@ -534,7 +536,18 @@ namespace BattleCore
             if (hv > 1e-9 && (-ar.VX * fx - ar.VY * fy) / hv <= Math.Cos(R.Sectors.RearMin * Math.PI / 180)) eq *= R.Defense.RearEqMult;
             double pOut = 1 / Math.Max(R.Defense.MinDivisor, eq / R.Defense.RangedEqDiv);
             if (D.Cmdr != null && D.Cmdr.BuffDef != 0) pOut *= Math.Max(0, 1 - D.Cmdr.BuffDef / 100);
-            if (Ctx.Rng() >= pOut) return false;
+            bool outNow = Ctx.Rng() < pOut;
+            // Г138, стрела по зонам: событие у бойца — куда, откуда и чем кончилось (жребий хешем: генератор боя не тратится)
+            Man mk = body.Man; int zone = part == "head" ? 0 : part == "torso" ? 1 : part == "legs" ? 2 : 3;
+            if (R.Men.ArrowMarks && mk != null && hv > 1e-9)
+            {
+                mk.ArrowN++; mk.ArrowAt = curT; mk.ArrowZone = (byte)zone;
+                mk.ArrowRel = MoveSim.AngleDiff(body.Facing, MoveSim.HeadingOf(-ar.VX, -ar.VY));
+                bool sh = zone < 3 && Soldiers.HasShield(victim.P.U, R) && Math.Abs(mk.ArrowRel) <= R.Men.ArrowShieldDeg
+                    && MoveSim.Hash01(victim.P.U.Id, mk.Id * 97 + mk.ArrowN, 41) < R.Men.ArrowShield[zone];
+                mk.ArrowOut = (byte)(sh ? 2 : 4);
+            }
+            if (!outNow) return false;
             Man hit = body.Man != null ? Shielded(victim, body.Man) : null;   // Г136: удар по командиру может принять свитский — падает он, запись — о нём
             if (hit != null) hit.Wound(); else body.Alive = false;   // падает тот самый боец (Г75); Г87 — один из k
             victim.P.U.Soldiers -= 1;
@@ -545,6 +558,7 @@ namespace BattleCore
             double pct = Js.Clamp(Lt.Base + w.LRoll / (Math.Max(1, victim.P.U.Exp) / Lt.ExpDiv), 0, 100);
             bool killed = Ctx.Rng() * 100 < Math.Min(100, pct * wPart * RR.PartNorm);
             if (killed) Shots.Killed++;
+            if (R.Men.ArrowMarks && mk != null && hit != null) { if (hit != mk) { hit.ArrowN++; hit.ArrowAt = curT; hit.ArrowZone = (byte)zone; hit.ArrowRel = mk.ArrowRel; mk.ArrowOut = 4; } hit.ArrowOut = (byte)(killed ? 6 : 5); }
             w.Victims.TryGetValue(victim, out var vv);
             w.Victims[victim] = (vv.cas + 1, vv.killed + (killed ? 1 : 0));
             if (victim == w.V.A) w.V.LossA++; else if (victim == w.V.B) w.V.LossB++;
@@ -552,7 +566,7 @@ namespace BattleCore
             Deaths.Add(new Death
             {
                 X = hit != null && hit != body.Man ? hit.X : body.X, Y = hit != null && hit != body.Man ? hit.Y : body.Y, T = curT, Facing = body.Facing + (look() - 0.5) * 40, Dir = Math.Atan2(ar.VY, ar.VX) * 180 / Math.PI,
-                UnitId = victim.P.U.Id, ManId = hit?.Id ?? 0, Part = part, Killed = killed,
+                UnitId = victim.P.U.Id, ManId = hit?.Id ?? 0, Part = part, Killed = killed, Src = 1,
             });
             return true;
         }
