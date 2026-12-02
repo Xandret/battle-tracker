@@ -29,7 +29,7 @@ namespace Journal.Play
         Button goButton, pauseButton, speed1, speed2, speed4, againButton, menuButton, menuClose;
         VisualElement menu, menuList; Label menuStatus;
         LineupPanel lineup;                 // состав битвы из сохранения трекера (Г98)
-        MainMenu mainMenu; SettingsPanel settings; ArmyBattlePanel armyBattle;
+        MainMenu mainMenu; SettingsPanel settings; ArmyBattlePanel armyBattle; CampaignPanel campaign;
         GmJournal journal; SurrenderDialog surrender; ReviewDialog review;   // журнал ГМа и капитуляция (Алекс 13.10)
         Polygon polygon;                    // полигон анимаций (В21)
         MapEditor mapEditor;                // редактор карт (Г102)   // главное меню, настройки, бой своими армиями
@@ -90,7 +90,8 @@ namespace Journal.Play
             settings = new SettingsPanel(hud, () => { if (!mapEditor.Visible) ShowMain(); });   // из меню редактора карт — назад в редактор
             settings.Changed += ApplySettings;
             mapEditor = new MapEditor(hud, pc, FindAnyObjectByType<Journal.Viewer.BattleViewer>());
-            mainMenu = new MainMenu(hud, () => { }, ShowMenu, () => armies.Show(), () => mapEditor.Show(), settings.Show, Quit, () => pc.LeaveBattle(), () => surrender.Show(), () => review.Show(), () => polygon.Show());
+            mainMenu = new MainMenu(hud, () => { }, ShowMenu, () => armies.Show(), () => mapEditor.Show(), settings.Show, Quit, () => pc.LeaveBattle(), () => surrender.Show(), () => review.Show(), () => polygon.Show(), () => campaign.Show());
+            campaign = new CampaignPanel(hud, pc, ShowMain);   // Алекс 02.12.2026: тестовая кампания
             polygon = new Polygon(hud, pc, FindAnyObjectByType<Journal.Viewer.BattleViewer>()); polygon.Closed += ShowMain;
             journal = new GmJournal(hud, pc, () => review.Show()); surrender = new SurrenderDialog(hud, pc); review = new ReviewDialog(hud, pc);
             mapEditor.Closed += ShowMain;
@@ -421,7 +422,7 @@ namespace Journal.Play
         void LateBody()
         {
             if (pc?.Session == null || turnNumber == null) return;
-            pc.Blocked = !menu.ClassListContains("hidden") || journal.Visible || surrender.Visible || review.Visible || armies.Visible || lineup.Visible || mainMenu.Visible || settings.Visible || armyBattle.Visible || mapEditor.Visible;
+            pc.Blocked = !menu.ClassListContains("hidden") || journal.Visible || surrender.Visible || review.Visible || armies.Visible || lineup.Visible || mainMenu.Visible || settings.Visible || armyBattle.Visible || mapEditor.Visible || campaign.Visible;
             mapEditor.Tick(); polygon.Tick();
             if (polygon.Visible) pc.Blocked = true;
             pc.ViewerHeld = polygon.Visible;
@@ -483,7 +484,7 @@ namespace Journal.Play
             Feed();
             toast.EnableInClassList("hidden", Time.time > pc.ToastUntil || string.IsNullOrEmpty(pc.Toast));
             toastText.text = pc.Toast;
-            over.EnableInClassList("hidden", pc.Phase != PlayPhase.Over || !menu.ClassListContains("hidden") || lineup.Visible || mainMenu.Visible || settings.Visible || armyBattle.Visible || armies.Visible);
+            over.EnableInClassList("hidden", pc.Phase != PlayPhase.Over || !menu.ClassListContains("hidden") || lineup.Visible || mainMenu.Visible || settings.Visible || armyBattle.Visible || armies.Visible || campaign.Visible);
             hud.EnableInClassList("is-over", !over.ClassListContains("hidden"));   // под окном итога панели боя не нужны — их края торчали из-за окна
             if (pc.Phase == PlayPhase.Over)
             {

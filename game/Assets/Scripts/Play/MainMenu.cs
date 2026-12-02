@@ -14,7 +14,7 @@ namespace Journal.Play
         public bool Visible => !root.ClassListContains("hidden");
         public bool CanContinue { get; private set; }
 
-        public MainMenu(VisualElement parent, Action onContinue, Action onNew, Action onArmies, Action onMaps, Action onSettings, Action onExit, Action onToMain, Action onSurrender, Action onReview, Action onPolygon = null)
+        public MainMenu(VisualElement parent, Action onContinue, Action onNew, Action onArmies, Action onMaps, Action onSettings, Action onExit, Action onToMain, Action onSurrender, Action onReview, Action onPolygon = null, Action onCampaign = null)
         {
             root = new VisualElement(); root.AddToClassList("main-menu"); root.AddToClassList("hidden"); parent.Add(root);
             // заставка (Алекс 10.10.2026): за меню идёт бой сам по себе, по краям экрана — затемнение
@@ -33,6 +33,7 @@ namespace Journal.Play
             }
             continueButton = B("Продолжить битву", () => { Hide(); onContinue(); }, "is-gold");
             B("Новая битва", () => { Hide(); onNew(); });
+            if (onCampaign != null) B("Кампания: Вульфхарты", () => { Hide(); onCampaign(); });   // Алекс 02.12.2026: тестовая кампания
             B("Армии", () => { Hide(); onArmies(); });
             B("Редактор карт", () => { Hide(); onMaps(); });
             if (onPolygon != null) B("Полигон", () => { Hide(); onPolygon(); });   // В21: полигон анимаций
