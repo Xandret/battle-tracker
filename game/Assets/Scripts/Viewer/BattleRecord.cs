@@ -35,7 +35,8 @@ namespace Journal.Viewer
     // Lance — всадники без копья: боец; LanceT — по 2: когда сломал или бросил, с какого времени меч в руке
     // Arr — стрела попала и боец в строю (Г138): боец | зона << 24 | исход << 26; ArrT — по 2: когда, откуда (° от курса тела, плюс — справа).
     // Side — стрелки с клинком в руке: боец; SideT — с какого времени клинок
-    public sealed class MenFrame { public float[] St, In, LanceT, ArrT, SideT; public int[] StI, InI, Hurt, Low, Lance, Arr, Side; public float[] Xyh, Ph; public short[] Fig; public byte[] Row; public int[] Eng, EngFoe; public float[] EngSw, EngNx, EngPa; public int[] Down; public float[] DownAt, DownEnd; public float[] Z; public int Cmd = -1; public int[] Guard; }
+    // Ev — короткие события пары (Г138): боец | вид << 24 (1 — щит сбит, 2 — отбил чужое остриё, 3 — его остриё отбито); EvT — по 2: с какого времени, до какого
+    public sealed class MenFrame { public float[] St, In, LanceT, ArrT, SideT, EvT; public int[] StI, InI, Hurt, Low, Lance, Arr, Side, Ev; public float[] Xyh, Ph; public short[] Fig; public byte[] Row; public int[] Eng, EngFoe; public float[] EngSw, EngNx, EngPa; public int[] Down; public float[] DownAt, DownEnd; public float[] Z; public int Cmd = -1; public int[] Guard; }
     // поединок полководцев (Г108): отряды (номера в записи), круг, когда шёл, удары (время, номер отряда бьющего, попал), итог
     public sealed class DuelRec
     {
@@ -368,11 +369,12 @@ namespace Journal.Viewer
         readonly Dictionary<Man, int> manOf = new Dictionary<Man, int>();   // боец сцепившихся отрядов → номер отряда в записи (на кадр)
         readonly HashSet<Mover> fightMovers = new HashSet<Mover>();
         readonly List<float> eSt = new List<float>(), eIn = new List<float>(), eLanceT = new List<float>();
-        readonly List<int> eStI = new List<int>(), eInI = new List<int>(), eHurt = new List<int>(), eLow = new List<int>(), eLance = new List<int>(), eArr = new List<int>(), eSide = new List<int>(); readonly List<float> eArrT = new List<float>(), eSideT = new List<float>();
+        readonly List<int> eStI = new List<int>(), eInI = new List<int>(), eHurt = new List<int>(), eLow = new List<int>(), eLance = new List<int>(), eArr = new List<int>(), eSide = new List<int>(), eEv = new List<int>(); readonly List<float> eArrT = new List<float>(), eSideT = new List<float>(), eEvT = new List<float>();
         void MeleeOf(Mover m, MenFrame mf, int n, bool pairs)
         {
+            double tipBeatSec = battle.R.Men.TipBeatSec;
             double now = m.Now;   // часы шага (Battle.Clock стоит на начале хода до его конца)
-            eId.Clear(); eSw.Clear(); eNx.Clear(); ePa.Clear(); eFoe.Clear(); eSt.Clear(); eStI.Clear(); eIn.Clear(); eInI.Clear(); eHurt.Clear(); eLow.Clear(); eLance.Clear(); eLanceT.Clear(); eArr.Clear(); eArrT.Clear(); eSide.Clear(); eSideT.Clear();
+            eId.Clear(); eSw.Clear(); eNx.Clear(); ePa.Clear(); eFoe.Clear(); eSt.Clear(); eStI.Clear(); eIn.Clear(); eInI.Clear(); eHurt.Clear(); eLow.Clear(); eLance.Clear(); eLanceT.Clear(); eArr.Clear(); eArrT.Clear(); eSide.Clear(); eSideT.Clear(); eEv.Clear(); eEvT.Clear();
             foreach (var man in m.Men)
             {
                 if (!man.Alive || man.Id >= n) continue;
@@ -380,6 +382,9 @@ namespace Journal.Viewer
                 if (!double.IsNaN(man.SideArmAt)) { eSide.Add(man.Id); eSideT.Add((float)man.SideArmAt); }
                 if (pairs)
                 {
+                    if (!double.IsNaN(man.ShieldOpenAt) && now - man.ShieldOpenUntil < 0.8) { eEv.Add(man.Id | 1 << 24); eEvT.Add((float)man.ShieldOpenAt); eEvT.Add((float)man.ShieldOpenUntil); }
+                    if (!double.IsNaN(man.BeatAt) && now - man.BeatAt < 1) { eEv.Add(man.Id | 2 << 24); eEvT.Add((float)man.BeatAt); eEvT.Add((float)(man.BeatAt + tipBeatSec)); }
+                    if (!double.IsNaN(man.TipBeatenAt) && now - man.TipBeatenUntil < 0.6) { eEv.Add(man.Id | 3 << 24); eEvT.Add((float)man.TipBeatenAt); eEvT.Add((float)man.TipBeatenUntil); }
                     if (man.Hurt) eHurt.Add(man.Id | man.HurtZone << 24 | man.HurtSide << 26);
                     if (man.SpearLow) eLow.Add(man.Id);
                     if (!double.IsNaN(man.LanceLostAt)) { eLance.Add(man.Id); eLanceT.Add((float)man.LanceLostAt); eLanceT.Add((float)man.SwordAt); }
@@ -401,6 +406,7 @@ namespace Journal.Viewer
             if (eHurt.Count > 0) mf.Hurt = eHurt.ToArray();
             if (eArr.Count > 0) { mf.Arr = eArr.ToArray(); mf.ArrT = eArrT.ToArray(); }
             if (eSide.Count > 0) { mf.Side = eSide.ToArray(); mf.SideT = eSideT.ToArray(); }
+            if (eEv.Count > 0) { mf.Ev = eEv.ToArray(); mf.EvT = eEvT.ToArray(); }
             if (eLow.Count > 0) mf.Low = eLow.ToArray();
             if (eLance.Count > 0) { mf.Lance = eLance.ToArray(); mf.LanceT = eLanceT.ToArray(); }
             if (eId.Count == 0) return;

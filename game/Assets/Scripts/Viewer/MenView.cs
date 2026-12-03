@@ -465,6 +465,18 @@ namespace Journal.Viewer
         // Z — высота над землёй (Г104: на стене 9 м, на башне 11)
         // Role — 1 полководец, 2 стража, 3 — свой командир отряда (Алекс 29.11.2026: он у каждого отряда), 0 — рядовой
         readonly Dictionary<int, int> arr0 = new Dictionary<int, int>(), side0 = new Dictionary<int, int>();
+        // Г138: сбитый щит и отбив острия — окна короче кадра записи, поэтому берём и следующий кадр (он знает то, что началось после этого)
+        readonly Dictionary<int, (float at, float to)> ev1 = new Dictionary<int, (float, float)>(), ev2 = new Dictionary<int, (float, float)>(), ev3 = new Dictionary<int, (float, float)>();
+        void Evs(MenFrame f, float t)
+        {
+            if (f.Ev == null) return;
+            for (int k = 0; k < f.Ev.Length; k++)
+            {
+                float at = f.EvT[2 * k]; if (at > t) continue;
+                int id = f.Ev[k] & 0xFFFFFF, kind = f.Ev[k] >> 24; var d = kind == 1 ? ev1 : kind == 2 ? ev2 : ev3;
+                if (!d.TryGetValue(id, out var was) || was.at < at) d[id] = (at, f.EvT[2 * k + 1]);
+            }
+        }
         // Г138: комплект стрелка с запасным оружием в руке (лук убран); null — запасного нет
         readonly Dictionary<Kit, Kit> sideKits = new Dictionary<Kit, Kit>();
         Kit SideKit(Kit k)
@@ -473,7 +485,7 @@ namespace Journal.Viewer
             if (k.Side != null && k.Side != "none") { s = k.Copy(); s.Weapon = k.Side; s.Base = Kits.Base(k.Side); s.BowPart = null; }
             return sideKits[k] = s;
         }
-        struct ManP { public byte Role; public float X, Y, Face, Sp, Ph, Shot, Ap, Parry, MeleeFor, Down, Rise, Impact, Brace, Z, HeadYaw, Act, Still; public int Id, Seed, Rank, Fig, Blow; public bool Atk, Vis, Second, Mel, WPar, Low; public byte Kind, Hurt, Out, Side, ArrOut; public float LanceLost, SwordAt, Reach, ArrAge, ArrRel, SideAt; public Kit Kit; }
+        struct ManP { public byte Role; public float X, Y, Face, Sp, Ph, Shot, Ap, Parry, MeleeFor, Down, Rise, Impact, Brace, Z, HeadYaw, Act, Still; public int Id, Seed, Rank, Fig, Blow; public bool Atk, Vis, Second, Mel, WPar, Low; public byte Kind, Hurt, Out, Side, ArrOut; public float LanceLost, SwordAt, Reach, ArrAge, ArrRel, SideAt, KnAt, KnTo, BtAt, TpAt, TpTo; public Kit Kit; }
         // Out — исход своего удара (Г138: 1 мимо, 2 на щит, 3 отбит, 4 на доспех, 5 ранен, 6 пал), Side — сторона удара (0 слева, 1 справа),
         // Reach — расстояние до цели удара, м (0 — неизвестно): оружие останавливается на цели, а не проходит сквозь неё (Алекс 01.12.2026)
         int curFi;   // кадр записи, который сейчас рисуем (для расстояния до противника)
@@ -663,6 +675,7 @@ namespace Journal.Viewer
             hurt0.Clear(); low0.Clear(); lance0.Clear(); ix0.Clear(); ix1.Clear(); arr0.Clear(); side0.Clear();
             if (m0.Arr != null) for (int k = 0; k < m0.Arr.Length; k++) arr0[m0.Arr[k] & 0xFFFFFF] = k;
             if (m0.Side != null) for (int k = 0; k < m0.Side.Length; k++) side0[m0.Side[k]] = k;
+            ev1.Clear(); ev2.Clear(); ev3.Clear(); Evs(m0, t); Evs(m1, t);
             if (rec.Pairs)
             {
                 Idx(ix0, m0); Idx(ix1, m1);
@@ -728,7 +741,7 @@ namespace Journal.Viewer
                 float imp = horse && vis ? ImpactAge(ui, id, fi, t) : -1;
                 float z0 = m0.Z != null && id < m0.Z.Length ? m0.Z[id] : 0, z1 = m1.Z != null && id < m1.Z.Length ? m1.Z[id] : 0;
                 M.Add(new ManP { X = x, Y = y, Z = z0 + (z1 - z0) * q, Face = h * Mathf.Deg2Rad, Sp = sp, Ph = ph, Id = id, Seed = seed, Fig = fig, Vis = vis, Mel = mel0.ContainsKey(id), Low = low0.Contains(id), Hurt = (byte)(hurt0.TryGetValue(id, out var hz) ? 1 + (hz >> 24 & 3) | (hz >> 26 & 1) << 3 : 0),
-                    ArrAge = arr0.TryGetValue(id, out var ak) ? t - m0.ArrT[2 * ak] : -1, ArrRel = arr0.ContainsKey(id) ? m0.ArrT[2 * arr0[id] + 1] * Mathf.Deg2Rad : 0, ArrOut = (byte)(arr0.ContainsKey(id) ? m0.Arr[arr0[id]] >> 26 & 7 : 0), SideAt = side0.TryGetValue(id, out var sk) ? m0.SideT[sk] : float.NaN,
+                    ArrAge = arr0.TryGetValue(id, out var ak) ? t - m0.ArrT[2 * ak] : -1, ArrRel = arr0.ContainsKey(id) ? m0.ArrT[2 * arr0[id] + 1] * Mathf.Deg2Rad : 0, ArrOut = (byte)(arr0.ContainsKey(id) ? m0.Arr[arr0[id]] >> 26 & 7 : 0), SideAt = side0.TryGetValue(id, out var sk) ? m0.SideT[sk] : float.NaN, KnAt = ev1.TryGetValue(id, out var e1) ? e1.at : float.NaN, KnTo = e1.to, BtAt = ev2.TryGetValue(id, out var e2) ? e2.at : float.NaN, TpAt = ev3.TryGetValue(id, out var e3) ? e3.at : float.NaN, TpTo = e3.to,
                     LanceLost = lance0.TryGetValue(id, out var lk) ? m0.LanceT[2 * lk] : float.NaN, SwordAt = lance0.ContainsKey(id) ? m0.LanceT[2 * lance0[id] + 1] : float.NaN, Shot = float.NaN, Ap = -1, Parry = -1, MeleeFor = mfor, Down = dn, Rise = rise, Impact = imp,
                     Rank = (fig < info.Figs.Count ? (int)info.Figs[fig][3] : 0) * fd + m0.Row[id],
                     Role = (byte)(id == cmd ? (leader ? 3 : 1) : gset != null && gset.Contains(id) ? 2 : 0),
@@ -1040,6 +1053,7 @@ namespace Journal.Viewer
         }
 
         // ── один боец: как в drawMen полигона ──
+        const float KnockBack = 0.3f, BeatSec = 0.18f, BeatHit = 0.11f;   // возврат сбитого щита; взмах отбива и миг касания в нём
         void DrawMan(ManP m, string look, bool horse, bool flee, bool cheer, bool engaged, bool fireHere, bool shoot, bool active, float low, float t, Color32 col, float ppm)
         {
             var kit = m.Kit; int s = m.Seed; float ph0 = H(s, 5); bool walking = m.Sp > 0.8f;
@@ -1220,6 +1234,13 @@ namespace Journal.Viewer
                     Sh = new[] { Sh[0] + 0.035f * Mathf.Sin(t * 1.9f + ph0 * 7) + 0.05f * pr, Sh[1] - 0.03f - 0.03f * Mathf.Sin(t * 1.4f + ph0 * 5) - 0.07f * pr, Sh[2] + 0.2f * Mathf.Sin(t * 1.15f + ph0 * 8) + 0.25f * pr, Sh[3], Sh[4] };
                 }
                 if (guard && m.Parry < 0) Sh = Mix(Sh, new[] { -0.07f, -0.3f, -0.1f, Sh[3] * 1.05f, Sh[4] }, Ease(Mathf.Clamp01(m.Brace * 1.25f)));   // Р5: щит на месте за ~70 мс до касания   // щит — перед собой, навстречу удару
+                // Г138, Д8: щит сбит ударом — отлетает в сторону и назад, боец открыт; после окна возвращает щит на место
+                if (!float.IsNaN(m.KnAt) && t >= m.KnAt && t < m.KnTo + KnockBack && !raise)
+                {
+                    float k = t < m.KnTo ? Mathf.Clamp01((t - m.KnAt) / 0.06f) : 1 - (t - m.KnTo) / KnockBack; k = 1 - (1 - k) * (1 - k);
+                    Sh = Mix(Sh, horse ? new[] { -0.44f, 0.16f, Mathf.PI / 2 + 0.7f, Sh[3], Sh[4] } : new[] { -0.4f, 0.0f, -1.45f, Sh[3], Sh[4] }, k);
+                    if (t - m.KnAt < 0.3f && m.Vis) stars.Add((m.X, m.Y, m.Face, t - m.KnAt));
+                }
             }
             // оружие
             string wpn = wk, wb = Kits.Base(wk); var W2 = PW;
@@ -1237,6 +1258,13 @@ namespace Journal.Viewer
             else if (cheer && W2 != null) W2 = new[] { W2[0], W2[1] - 0.05f, W2[2] * 0.3f - 0.1f, 1, Mathf.Min(W2[4], 0.3f) + 0.08f * Mathf.Sin(t * 9 + ph0 * 6.283f) };   // вскинули оружие
             else if (W2 != null && m.Mel && !m.Atk) W2 = new[] { W2[0], W2[1] + 0.03f * Mathf.Sin(t * 2.9f + ph0 * 5), W2[2] + 0.1f * Mathf.Sin(t * 3.4f + ph0 * 6.283f), W2[3], W2[4] };   // Р9: остриё ходит
             else if (W2 != null && step != 0) W2 = new[] { W2[0], W2[1], W2[2] + 0.03f * step, W2[3], W2[4] };
+            // Г138, отбив наконечника: в начале замаха оружие идёт поперёк — справа налево по чужому древку; искра в миг касания
+            if (!float.IsNaN(m.BtAt) && W2 != null && wpn != null && t >= m.BtAt && t < m.BtAt + BeatSec + 0.1f)
+            {
+                float a = t - m.BtAt, u = Mathf.Clamp01(a / BeatSec), env = Mathf.Clamp01(Mathf.Min(a / 0.05f, (BeatSec + 0.1f - a) / 0.1f));
+                W2 = Mix(W2, new[] { 0.1f, -0.26f, Mathf.Lerp(0.55f, -1.05f, u * u * (3 - 2 * u)), 1, 0.8f }, env);
+                if (a >= BeatHit && a < BeatHit + 0.3f && m.Vis) stars.Add((m.X, m.Y, m.Face, a - BeatHit));
+            }
             // оружие не проходит сквозь противника (Алекс 01.12.2026) — ни в ударе, ни в стойке: остриё не дальше, чем «до врага минус запас»
             bool poleLow = rec.Pairs && !horse && W2 != null && wpn != null && Thrust(wb) && (m.Low || m.Atk);
             // пика — не дальше PikeCone от курса строя (с поворотом корпуса и качанием древка)
@@ -1260,6 +1288,13 @@ namespace Journal.Viewer
                     float want = Mathf.Max(0.1f, f1 - 0.2f), sy = Mathf.Max(Mathf.Min(W2[4], 0.3f), Mathf.Min(W2[4], want / len0));
                     W2 = new[] { W2[0], W2[1] + Mathf.Max(0, sy * len0 - want), W2[2], W2[3], sy };
                 }
+            }
+            // Г138: остриё отбито — древко уходит вбок в миг касания и возвращается к концу окна (в это время боец не колет)
+            if (!float.IsNaN(m.TpAt) && W2 != null && wpn != null && t >= m.TpAt + BeatHit && t < m.TpTo)
+            {
+                float a = t - m.TpAt - BeatHit, back = Mathf.Max(0.15f, m.TpTo - m.TpAt - BeatHit - 0.07f);
+                float e = a < 0.07f ? a / 0.07f : 1 - (a - 0.07f) / back; e = e * e * (3 - 2 * e);
+                W2 = new[] { W2[0], W2[1], W2[2] + (wb == "pike" ? 0.2f : 0.42f) * e, W2[3], W2[4] };
             }
             // плоский боец (В18); стрелок в рукопашной держит запасное оружие одной рукой
             float sway = walking && !m.Atk ? (m.Sp > 2.6f ? 0.11f : 0.07f) * step : 0;
