@@ -210,7 +210,7 @@ static class MenBodyTests
                         }
                         else if (was.o != x.StOut)
                         {
-                            if (!(x.StOut == 1 || x.StOut == 2 && was.o == 6)) changed++;
+                            if (!(x.StOut == 1 || x.StOut == 2 && was.o == 6 || was.o == 2 && (x.StOut == 3 || x.StOut == 4))) changed++;   // Д8: «на щит» → «оружием» или «на доспех», если щит сбит
                             seen[key] = (x.StOut, was.first);
                         }
                         if (x.StDone) outsSeen.Add(x.StOut);

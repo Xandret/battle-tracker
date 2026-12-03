@@ -494,6 +494,9 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("CIRCN") != null) Rules.Base.Men.CircleMaxMen = int.Parse(Environment.GetEnvironmentVariable("CIRCN"));
     if (Environment.GetEnvironmentVariable("PIKELEN") != null) Rules.Base.Men.PikeByLength = Environment.GetEnvironmentVariable("PIKELEN") == "1";
     if (Environment.GetEnvironmentVariable("FHELP") != null) Rules.Base.Men.FlankHelp = Environment.GetEnvironmentVariable("FHELP") != "0";
+    if (Environment.GetEnvironmentVariable("FLEND") != null) Rules.Base.Ai.FlankLineEnd = Environment.GetEnvironmentVariable("FLEND") != "0";
+    if (Environment.GetEnvironmentVariable("HRIDER") != null) Rules.Base.Men.HorseRider = Environment.GetEnvironmentVariable("HRIDER") != "0";
+    if (Environment.GetEnvironmentVariable("ZARMOR") != null) Rules.Base.Men.ZoneArmor = Environment.GetEnvironmentVariable("ZARMOR") != "0";
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";

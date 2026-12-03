@@ -543,7 +543,7 @@ namespace BattleCore
             {
                 mk.ArrowN++; mk.ArrowAt = curT; mk.ArrowZone = (byte)zone;
                 mk.ArrowRel = MoveSim.AngleDiff(body.Facing, MoveSim.HeadingOf(-ar.VX, -ar.VY));
-                bool sh = zone < 3 && Soldiers.HasShield(victim.P.U, R) && Math.Abs(mk.ArrowRel) <= R.Men.ArrowShieldDeg
+                bool sh = zone < 3 && Soldiers.HasShield(victim.P.U, R) && !(R.Men.ShieldKnock && curT < mk.ShieldOpenUntil) && Math.Abs(mk.ArrowRel) <= R.Men.ArrowShieldDeg
                     && MoveSim.Hash01(victim.P.U.Id, mk.Id * 97 + mk.ArrowN, 41) < R.Men.ArrowShield[zone];
                 mk.ArrowOut = (byte)(sh ? 2 : 4);
             }

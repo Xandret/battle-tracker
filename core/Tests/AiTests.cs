@@ -487,7 +487,7 @@ static class AiTests
 
         yield return ("Г138, запасное оружие и доспех зоны: лучники в рукопашной не бьют, пока не достали клинок (SideArmAt у каждого бившего, замах не раньше); удары пехоты по лучникам «на доспех» приходят реже, чем по пехоте", () =>
         {
-            double wasK = R.Men.ShowLossK; var armor = new int[2]; var noLoss = new int[2]; int early = 0, swung = 0, noArm = 0;
+            double wasK = R.Men.ShowLossK; var armor = new int[2]; var noLoss = new int[2]; int early = 0, swung = 0, noArm = 0, withBow = 0;
             try
             {
                 R.Men.ShowLossK = 0.02;
@@ -502,11 +502,12 @@ static class AiTests
                     {
                         foreach (var x in a.Men) if (x.Alive && !double.IsNaN(x.StT0) && seen.Add((1, x.Id, x.StT0)) && x.StOut != 5 && x.StOut != 6 && x.StOut != 2 && x.StOut != 3) { noLoss[c]++; if (x.StOut == 4) armor[c]++; }
                         if (c == 0) foreach (var x in b.Men) if (x.Alive && !double.IsNaN(x.StT0) && seen.Add((2, x.Id, x.StT0))) { swung++; if (double.IsNaN(x.SideArmAt)) noArm++; else if (x.StT0 < x.SideArmAt - 1e-6) early++; }
+                        if (c == 0 && tt > 12) foreach (var x in b.Men) if (x.Alive && x.Foe != null && x.Foe.Alive && double.IsNaN(x.SideArmAt)) withBow++;
                     });
                 }
             }
             finally { R.Men.ShowLossK = wasK; }
-            True(swung > 30 && noArm == 0 && early == 0, $"замахов лучников {swung}, без клинка {noArm}, раньше срока {early}");
+            True(swung > 30 && noArm == 0 && early == 0 && withBow == 0, $"замахов лучников {swung}, без клинка {noArm}, раньше срока {early}; с луком при живом противнике (бойцо-шагов после 12-й с) {withBow}");
             True(noLoss[0] > 50 && noLoss[1] > 50 && armor[0] * 1.5 * noLoss[1] < armor[1] * (double)noLoss[0], $"«на доспех» из ударов мимо щита и оружия: по лучникам {armor[0]} из {noLoss[0]}, по пехоте {armor[1]} из {noLoss[1]}");
         });
 
@@ -603,6 +604,100 @@ static class AiTests
             bt2.Order(c, new MoveOrder { X = 200, Y = 700, Facing = 0 }); bt2.OrderThen(c, new MoveOrder { X = 600, Y = 700, Facing = 0 });
             bt2.Order(c, new MoveOrder { X = 200, Y = 600, Facing = 0 });
             True(c.Queue.Count == 0, "новый приказ очередь не отменил");
+        });
+
+        yield return ("Г138, Д8: сбитый щит — часть ударов «на щит» сбивает щит на ShieldOpenSec; ни один удар, коснувшийся в это окно, на щит не принят (исход сменён); у отряда без щита щиты не сбиваются; без правила событий нет; потери те же в пределах 15 %", () =>
+        {
+            bool was = R.Men.ShieldKnock; double wasSec = R.Men.ShieldOpenSec, wasK = R.Men.ShowLossK;
+            var knocks = new int[4]; var openHits = new int[4]; var bad = new int[4]; var loss = new double[4]; var marks = new int[4];
+            try
+            {
+                for (int c = 0; c < 4; c++)   // 0 — правило; 1 — длинное окно (2 с); 2 — цель без щита; 3 — без правила
+                {
+                    R.Men.ShieldKnock = c != 3; R.Men.ShieldOpenSec = c == 1 ? 2 : wasSec; R.Men.ShowLossK = c < 2 ? wasK : wasK;
+                    var bt = New(90, 400, 400);
+                    var ua = U("infantry", 1, "Синие", 200, 1); var ub = U("infantry", 2, "Красные", 200, 2); if (c == 2) { ub.Shield = 0; ua.Shield = 0; }
+                    var a = bt.Add(ua, 200, 215, 0); var b = bt.Add(ub, 200, 185, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                    var seen = new HashSet<(int, int, double)>(); var seenK = new HashSet<(int, int, double)>();
+                    bt.Turn(tt =>
+                    {
+                        for (int side = 0; side < 2; side++)
+                            foreach (var x in (side == 0 ? a : b).Men)
+                            {
+                                if (!double.IsNaN(x.ShieldOpenAt) && seenK.Add((side, x.Id, x.ShieldOpenAt))) marks[c]++;
+                                if (!x.Alive || double.IsNaN(x.StT0) || !x.StDone || x.StTarget == null || !seen.Add((side, x.Id, x.StT0))) continue;
+                                var d = x.StTarget;
+                                if (x.StOut == 2 && !double.IsNaN(d.ShieldOpenAt) && x.StT1 > d.ShieldOpenAt + 0.02 && x.StT1 < d.ShieldOpenUntil - 0.02) bad[c]++;
+                            }
+                    });
+                    knocks[c] = bt.MenMelee.ShieldKnocks; openHits[c] = bt.MenMelee.ShieldOpenHits; loss[c] = 400 - a.P.U.Soldiers - b.P.U.Soldiers;
+                }
+            }
+            finally { R.Men.ShieldKnock = was; R.Men.ShieldOpenSec = wasSec; R.Men.ShowLossK = wasK; }
+            True(knocks[0] > 20 && marks[0] > 20 && bad[0] == 0, $"сбито щитов {knocks[0]} (видно у бойцов {marks[0]}), ударов в окно {openHits[0]}, принятых на сбитый щит {bad[0]}");
+            True(openHits[1] > 5 && bad[1] == 0, $"окно 2 с: сбито {knocks[1]}, ударов в окно {openHits[1]}, принятых на сбитый щит {bad[1]}");
+            True(knocks[2] == 0 && knocks[3] == 0 && marks[3] == 0, $"без щита сбито {knocks[2]}, без правила {knocks[3]}");
+            True(Math.Abs(loss[0] - loss[3]) <= Math.Max(4, loss[3] * 0.15), $"потери с правилом {loss[0]:0}, без него {loss[3]:0}");
+        });
+
+        yield return ("Г138, отбив наконечника: пехота против пик — часть ударов начинается с отбива острия (BeatAt у пехотинца, окно у пикинёра), отбитый пикинёр в окне уколов не начинает; пики на пики и пехота на пехоту — отбивов нет; без правила — нет; потери у обеих сторон есть", () =>
+        {
+            bool was = R.Men.TipBeat; var beats = new int[4]; var marks = new int[4]; int early = 0; (double a, double b) loss0 = (0, 0);
+            try
+            {
+                for (int c = 0; c < 4; c++)   // 0 — пехота на пики; 1 — пики на пики; 2 — пехота на пехоту; 3 — пехота на пики без правила
+                {
+                    R.Men.TipBeat = c != 3;
+                    var bt = New(89, 400, 400);
+                    var a = bt.Add(U(c == 1 ? "pikemen" : "infantry", 1, "Синие", 300, 1), 200, 215, 0); var b = bt.Add(U(c == 2 ? "infantry" : "pikemen", 2, "Красные", 300, 2), 200, 185, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, new MoveOrder { Kind = OrderKind.Hold });
+                    var seen = new HashSet<(int, double)>(); var seenS = new HashSet<(int, double)>();
+                    bt.Turn(tt =>
+                    {
+                        foreach (var x in a.Men) if (!double.IsNaN(x.BeatAt) && seen.Add((x.Id, x.BeatAt))) marks[c]++;
+                        if (c == 0) foreach (var y in b.Men) if (y.Alive && !double.IsNaN(y.StT0) && seenS.Add((y.Id, y.StT0)) && !double.IsNaN(y.TipBeatenAt) && y.StT0 > y.TipBeatenAt + 1e-6 && y.StT0 < y.TipBeatenUntil - 1e-6) early++;
+                    });
+                    beats[c] = bt.MenMelee.TipBeats;
+                    if (c == 0) loss0 = (300 - a.P.U.Soldiers, 300 - b.P.U.Soldiers);
+                }
+            }
+            finally { R.Men.TipBeat = was; }
+            True(beats[0] > 20 && marks[0] > 20 && early == 0, $"отбивов {beats[0]} (видно у бойцов {marks[0]}), уколов отбитого в окне {early}");
+            True(beats[1] == 0 && beats[2] == 0 && beats[3] == 0, $"пики на пики {beats[1]}, пехота на пехоту {beats[2]}, без правила {beats[3]}");
+            True(loss0.a >= 5 && loss0.b >= 2, $"потери: пехота {loss0.a:0}, пики {loss0.b:0}");
+        });
+
+        yield return ("Г138, Д7: «ранен, в строю» — раненый новых ударов не начинает, ранивший добивает сразу: от раны до падения в середине не больше 1,2 с и быстрее, чем без правила; потери те же в пределах 15 %", () =>
+        {
+            bool wasF = R.Men.HurtFollowUp, wasN = R.Men.HurtNoSwing; var med = new double[2]; var loss = new double[2]; int swungHurt = 0, hurtN = 0;
+            try
+            {
+                for (int c = 0; c < 2; c++)
+                {
+                    R.Men.HurtFollowUp = R.Men.HurtNoSwing = c == 0;
+                    var bt = New(88, 400, 400);
+                    var a = bt.Add(U("infantry", 1, "Синие", 300, 1), 200, 215, 0); var b = bt.Add(U("infantry", 2, "Красные", 300, 2), 200, 185, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                    var hurtAt = new Dictionary<(int, int), double>(); var fell = new List<double>(); var seen = new HashSet<(int, int, double)>();
+                    bt.Turn(tt =>
+                    {
+                        for (int side = 0; side < 2; side++)
+                            foreach (var x in (side == 0 ? a : b).Men)
+                            {
+                                var key = (side, x.Id);
+                                if (x.Alive && x.Hurt && !hurtAt.ContainsKey(key)) { hurtAt[key] = x.HurtAt; if (c == 0) hurtN++; }
+                                if (c == 0 && x.Alive && x.Hurt && !double.IsNaN(x.StT0) && x.StT0 > x.HurtAt + 1e-6 && seen.Add((side, x.Id, x.StT0))) swungHurt++;
+                                if (!x.Alive && hurtAt.TryGetValue(key, out var h) && !double.IsNaN(h)) { fell.Add(tt - h); hurtAt[key] = double.NaN; }
+                            }
+                    });
+                    fell.Sort(); med[c] = fell.Count == 0 ? 99 : fell[fell.Count / 2]; loss[c] = 600 - a.P.U.Soldiers - b.P.U.Soldiers;
+                }
+            }
+            finally { R.Men.HurtFollowUp = wasF; R.Men.HurtNoSwing = wasN; }
+            True(hurtN >= 10 && swungHurt == 0, $"раненых {hurtN}, из них начали удар после раны {swungHurt}");
+            True(med[0] <= 1.2 && med[0] < med[1], $"от раны до падения (середина): с правилом {med[0]:0.00} с, без него {med[1]:0.00} с");
+            True(Math.Abs(loss[0] - loss[1]) <= Math.Max(4, loss[1] * 0.15), $"потери с правилом {loss[0]:0}, без него {loss[1]:0}");
         });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));
