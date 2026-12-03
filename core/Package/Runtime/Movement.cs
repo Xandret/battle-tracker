@@ -85,6 +85,7 @@ namespace BattleCore
         public Placed P;                 // центр строя, курс (Facing), фигурки (их X, Y — места в строю)
         public List<FigState> Figs = new List<FigState>();
         public MoveOrder Order;
+        public List<MoveOrder> Queue = new List<MoveOrder>();   // очередь приказов (Ai.OrderQueueMax): следующий отдаётся, когда прежний выполнен
         public double NormCap = double.NaN;      // Алекс 11.10.2026: темп группы — норма этого приказа не больше (м за ход), NaN — своя
         public FlowField Field;
         public BattleMap.PassRules Pass;        // Г104: чем этому отряду можно пройти сверх местности (стены хозяина, открытые ворота); null — как всем

@@ -407,8 +407,38 @@ namespace BattleCore
         Fight FightOf(Mover x, Mover y) => Fights.FirstOrDefault(f => !f.Over && (f.A == x && f.B == y || f.A == y && f.B == x));
 
         // ── приказы (Г15) ──
+        // Очередь приказов: поставить приказ следом за текущим. null — принят, иначе — почему нет
+        public string OrderThen(Mover m, MoveOrder o)
+        {
+            if (o == null || o.Kind == OrderKind.Rally) return "в очередь — только «идти», «атаковать», «держать», «отойти»";
+            if (m.Queue.Count >= R.Ai.OrderQueueMax) return $"в очереди уже {m.Queue.Count} — больше нельзя";
+            m.Queue.Add(o); return null;
+        }
+        public void ClearQueue(Mover m) => m.Queue.Clear();
+        bool queueIssuing;
+        // прежний приказ выполнен — отдать следующий из очереди (раз в касание)
+        void QueueStep()
+        {
+            foreach (var m in Movers)
+            {
+                if (m.Queue.Count == 0) continue;
+                if (m.Gone || !Alive(m)) { m.Queue.Clear(); continue; }
+                if (m.Fleeing || InDuel(m) || m.InMelee) continue;
+                var c = m.Order; bool done;
+                if (c == null || c.Kind == OrderKind.Hold) done = true;
+                else if (c.Kind == OrderKind.Attack) { var t = ById(c.TargetId); done = t == null || !OnField(t) || t.Fleeing; }
+                else done = m.Done;
+                if (!done) continue;
+                var o = m.Queue[0]; m.Queue.RemoveAt(0);
+                if (o.Kind == OrderKind.Attack) { var t = ById(o.TargetId); if (t == null || !OnField(t)) continue; }   // цели уже нет — следующий
+                queueIssuing = true;
+                try { Order(m, o); } finally { queueIssuing = false; }
+                events.Add($"«{m.P.U.Name}»: прежний приказ выполнен — следующий из очереди");
+            }
+        }
         public void Order(Mover m, MoveOrder o)
         {
+            if (!queueIssuing) m.Queue.Clear();   // новый приказ отменяет очередь
             if (m.Fleeing) { if (o.Kind == OrderKind.Rally) m.RallyPending = true; return; }   // бегущий слышит только «сплотить» (Г72)
             if (o.Kind == OrderKind.Rally) return;
             if (InDuel(m)) return;   // Г108: во время поединка отряд стоит, приказов не слушает
@@ -600,6 +630,7 @@ namespace BattleCore
                 }
             foreach (var m in Movers) if (m.Fleeing) EdgeCheck(m, t + dt);
             if (k % contactEvery == 0) HurryCheck();
+            if (k % contactEvery == 0) QueueStep();
             if (k % contactEvery == 0) { Contacts(t); Prof.Add(1, ref pb); Envelop(); TryRally(t); foreach (var m in Movers) if (m.Fleeing) OwnFleeCourses(m); }
             Prof.Add(2, ref pb);
             Strike(t, dt);
