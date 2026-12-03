@@ -543,6 +543,8 @@ static class Polygon
         public readonly Dictionary<string, long> HorseByScene = new Dictionary<string, long>();
         // разбивка пар «кони вплотную» по отрядам и отрезкам в 15 с: сколько пар и что отряд в это время делал (приказ, в схватке, «к бою», колонн, ход рамки)
         public readonly Dictionary<(string scene, string unit, int slot), (long n, string what)> HorseByUnit = new Dictionary<(string, string, int), (long, string)>();
+        public readonly Dictionary<string, int> AccWhy = new Dictionary<string, int>();   // «разгон» — по обстоятельствам шага
+        public readonly Dictionary<(string unit, int slot), (int n, string what)> AccByUnit = new Dictionary<(string, int), (int, string)>();
         public readonly Dictionary<string, int> SideWhy = new Dictionary<string, int>();   // «конь вбок» — по обстоятельствам шага
     }
     public static string TraceUnit; public static int TraceMan; public static bool TraceCol; public static double TraceNear; public static string DumpFile; public static double DumpEvery, DumpFrom, DumpTo = 1e9;   // след одного бойца по кадрам (зонд smooth --trace [--col])
@@ -698,6 +700,17 @@ static class Polygon
                                 double dh = Math.Abs(MoveSim.AngleDiff(p.head, man.Facing)) / dt;
                                 if (dh > turnMax && (v > 0.5 || p.vx * p.vx + p.vy * p.vy > 0.25)) Add(sc.Name, "курс", dh, $"{who}: поворот {dh:0}°/с", u.Name, now, turnMax);
                                 double dv = Math.Abs(v - JsMath.Hypot(p.vx, p.vy)) / dt;
+                                if (dv > acc)
+                                {
+                                    var fg = man.Fig; double v0 = JsMath.Hypot(p.vx, p.vy);
+                                    string why = (u.Type == "cavalry" ? "конь" : "пеший") + ", " + (v > v0 ? "разгон" : "торможение") + ", "
+                                        + (m.Fleeing ? "бежит" : fg != null && fg.Wrap ? "охват" : fg != null && fg.Fighting ? "колонна бьётся" : m.InMelee ? "отряд в схватке" : "вне схватки")
+                                        + (man.Foe != null ? ", свой противник" : "") + ((man.LastFlag & 16) != 0 ? ", натиск" : "") + (man.Reseat ? ", пересадка" : "") + (!double.IsNaN(man.StT0) && now < man.StT2 + 0.3 ? ", удар" : "")
+                                        + (man.LastPush == 2 ? ", толкнул чужой" : man.LastPush == 1 ? ", толкнул свой" : "") + (man.DownLeft > 0 ? ", сбит" : "");
+                                    rep.AccWhy[why] = (rep.AccWhy.TryGetValue(why, out var aw) ? aw : 0) + 1;
+                                    var ak = (u.Name, (int)(now / 15)); rep.AccByUnit.TryGetValue(ak, out var av);
+                                    rep.AccByUnit[ak] = (av.n + 1, $"{(m.Order == null ? "нет приказа" : m.Order.Kind.ToString())}{(m.InMelee ? ", в схватке" : "")}{(m.Fleeing ? ", бежит" : "")}, колонн {m.Cols}/{m.NominalCols}");
+                                }
                                 if (dv > acc) Add(sc.Name, "разгон", dv, $"{who}: {JsMath.Hypot(p.vx, p.vy):0.0} → {v:0.0} м/с за {dt:0.0} с (предел {acc:0.0} м/с²)", u.Name, now, acc);
                                 prev[man] = (man.X, man.Y, vx, vy, man.Facing, now, contact);
                             }
