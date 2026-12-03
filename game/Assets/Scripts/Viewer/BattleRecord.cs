@@ -19,7 +19,8 @@ namespace Journal.Viewer
     // павший: часть 0 голова, 1 корпус, 2 ноги, 3 конь; Man — номер бойца (0 — неизвестен); Killed — убит (иначе ранен, Г39, В13);
     // T — когда пал (часы боя; Б2 — в миг удара), Frame — первый кадр, где его уже нет в строю
     // конь без всадника (Г138): где и когда остался, куда уходит (курс°), как стоял; место считается по времени (разгон Acc до Mps)
-    public struct LooseRec { public int Id, Unit, Man; public float X, Y, T0, Dir, Facing; }
+    // P — путь по кадрам записи с кадра F0 (x, y на кадр): конь обходит отряды, лес и глубокую воду (в движке он идёт по прямой и ни на что не влияет)
+    public struct LooseRec { public int Id, Unit, Man, F0; public float X, Y, T0, Dir, Facing; public List<float> P; }
     public struct DeadRec { public float X, Y, Facing, Dir, T; public int Frame, Unit, Part, Man; public bool Killed; }
     // бойцы отряда в кадре (Г75): по номеру бойца — x, y, курс°; NaN — нет (пал, ушёл, ещё не было); фигурка и ряд;
     // Ph — фаза шага (В13): круги шага, набранные по пройденному пути — ноги не скользят при смене скорости
@@ -249,7 +250,8 @@ namespace Journal.Viewer
             Cut(rec.Frames); Cut(rec.Heads); Cut(rec.Soldiers); Cut(rec.Men); Cut(rec.Fights); Cut(rec.Seen);
             rec.Done = false; rec.Rewinds++;
             int D = battle.Deaths.Count; if (rec.Dead.Count > D) rec.Dead.RemoveRange(D, rec.Dead.Count - D); seenDead = Math.Min(D, rec.Dead.Count); syncDead = Math.Min(syncDead, seenDead);
-            rec.Loose.RemoveAll(h => h.Id > battle.LooseHorsesTotal || h.T0 > tF + 1e-3f); seenLoose = battle.LooseHorsesTotal;
+            rec.Loose.RemoveAll(h => h.Id > battle.LooseHorsesTotal || h.T0 > tF + 1e-3f || h.F0 > frame); seenLoose = battle.LooseHorsesTotal;
+            foreach (var h in rec.Loose) { int kp = 2 * (frame - h.F0 + 1); if (h.P != null && h.P.Count > kp) h.P.RemoveRange(kp, h.P.Count - kp); }
             var log = battle.ArrowLog; int L = log?.Count ?? 0;
             if (rec.Arrows.Count > L) rec.Arrows.RemoveRange(L, rec.Arrows.Count - L);
             seenArrow = Math.Min(L, rec.Arrows.Count); pending.Clear();
@@ -370,6 +372,53 @@ namespace Journal.Viewer
         readonly HashSet<Mover> fightMovers = new HashSet<Mover>();
         readonly List<float> eSt = new List<float>(), eIn = new List<float>(), eLanceT = new List<float>();
         readonly List<int> eStI = new List<int>(), eInI = new List<int>(), eHurt = new List<int>(), eLow = new List<int>(), eLance = new List<int>(), eArr = new List<int>(), eSide = new List<int>(), eEv = new List<int>(); readonly List<float> eArrT = new List<float>(), eSideT = new List<float>(), eEvT = new List<float>();
+        // конь без всадника: шаг пути на кадр. Курс — прочь от боя (Dir из движка); если впереди чужой или свой строй, лес или глубокая вода —
+        // берёт ближайший свободный курс (±30…±120°), поворачивает не быстрее 150°/с. Стоит внутри строя — выходит из него по прямой
+        static readonly float[] LooseTry = { 0, 30, -30, 60, -60, 90, -90, 120, -120 };
+        bool LooseBlocked(float x, float y)
+        {
+            var mp = rec0.Map;
+            if (mp != null)
+            {
+                float cell = (float)(rec0.W / mp.W); int cx = (int)(x / cell), cy = (int)(y / cell);
+                if (cx >= 0 && cy >= 0 && cx < mp.W && cy < mp.H) { int k = mp.T[cy * mp.W + cx]; if (k == 6 || k == 7) return true; }
+            }
+            foreach (var m in ms)
+            {
+                if (m.Gone || m.P.U.Soldiers <= 0) continue;
+                double a = m.P.Facing * Math.PI / 180, dx = x - m.P.X, dy = y - m.P.Y, lx = dx * Math.Cos(a) + dy * Math.Sin(a), ly = dx * Math.Sin(a) - dy * Math.Cos(a);
+                if (Math.Abs(lx) < m.P.Fp.Front / 2 + 1.5 && Math.Abs(ly) < m.P.Fp.Depth / 2 + 1.5) return true;
+            }
+            return false;
+        }
+        Recording rec0 => Rec;
+        void LooseStep(int fr)
+        {
+            var rec = Rec; float dt = (float)rec.Dt;
+            foreach (var h in rec.Loose)
+            {
+                if (h.P == null) continue;
+                int have = h.P.Count / 2, want = fr - h.F0 + 1; if (have >= want || (have - 1) * dt > rec.LooseSec + 0.5f) continue;
+                for (; have < want; have++)
+                {
+                    float x = h.P[2 * have - 2], y = h.P[2 * have - 1], tau = Math.Max(0, (h.F0 + have) * dt - h.T0), v = Math.Min(rec.LooseMps, rec.LooseAcc * tau);
+                    float head = have >= 2 ? (float)MoveSim.HeadingOf(x - h.P[2 * have - 4], y - h.P[2 * have - 3]) : h.Facing;
+                    if (have >= 2 && Math.Abs(x - h.P[2 * have - 4]) + Math.Abs(y - h.P[2 * have - 3]) < 1e-3f) head = h.Facing;
+                    float goal = h.Dir;
+                    if (!LooseBlocked(x, y))
+                        foreach (float off in LooseTry)
+                        {
+                            double c = (h.Dir + off) * Math.PI / 180; float ux = (float)Math.Sin(c), uy = -(float)Math.Cos(c);
+                            if (!LooseBlocked(x + ux * 3, y + uy * 3) && !LooseBlocked(x + ux * 7, y + uy * 7)) { goal = h.Dir + off; break; }
+                        }
+                    float turn = (float)MoveSim.AngleDiff(goal, head), lim = 150 * dt; head += Math.Max(-lim, Math.Min(lim, turn));
+                    double hr = head * Math.PI / 180;
+                    h.P.Add(x + (float)Math.Sin(hr) * v * dt); h.P.Add(y - (float)Math.Cos(hr) * v * dt);
+                }
+            }
+        }
+        const int ShieldArrows = 3;
+        readonly Dictionary<(Mover, int), List<(double at, float rel, byte zone)>> shArr = new Dictionary<(Mover, int), List<(double, float, byte)>>();
         void MeleeOf(Mover m, MenFrame mf, int n, bool pairs)
         {
             double tipBeatSec = battle.R.Men.TipBeatSec;
@@ -378,7 +427,19 @@ namespace Journal.Viewer
             foreach (var man in m.Men)
             {
                 if (!man.Alive || man.Id >= n) continue;
-                if (!double.IsNaN(man.ArrowAt) && now - man.ArrowAt < 25 && (man.ArrowOut == 2 || man.ArrowOut == 4)) { eArr.Add(man.Id | man.ArrowZone << 24 | man.ArrowOut << 26); eArrT.Add((float)man.ArrowAt); eArrT.Add((float)man.ArrowRel); }
+                // стрелы в щите — до ShieldArrows последних на бойца (движок помнит одну); записи одного бойца идут подряд, новейшая — последней
+                if (!double.IsNaN(man.ArrowAt))
+                {
+                    var key = (m, man.Id); shArr.TryGetValue(key, out var sl);
+                    if (sl != null) sl.RemoveAll(x => x.at > now + 1e-6 || now - x.at >= 25);
+                    if (man.ArrowOut == 2 && now - man.ArrowAt < 25 && (sl == null || !sl.Exists(x => Math.Abs(x.at - man.ArrowAt) < 1e-6)))
+                    {
+                        if (sl == null) shArr[key] = sl = new List<(double, float, byte)>();
+                        sl.Add((man.ArrowAt, (float)man.ArrowRel, man.ArrowZone)); if (sl.Count > ShieldArrows) sl.RemoveAt(0);
+                    }
+                    if (sl != null) foreach (var x in sl) { eArr.Add(man.Id | x.zone << 24 | 2 << 26); eArrT.Add((float)x.at); eArrT.Add(x.rel); }
+                    if (man.ArrowOut == 4 && now - man.ArrowAt < 1) { eArr.Add(man.Id | man.ArrowZone << 24 | 4 << 26); eArrT.Add((float)man.ArrowAt); eArrT.Add((float)man.ArrowRel); }
+                }
                 if (!double.IsNaN(man.SideArmAt)) { eSide.Add(man.Id); eSideT.Add((float)man.SideArmAt); }
                 if (pairs)
                 {
@@ -531,7 +592,8 @@ namespace Journal.Viewer
             syncDead = seenDead;
             rec.LooseMps = (float)battle.R.Men.LooseHorseMps; rec.LooseAcc = (float)battle.R.Men.LooseHorseAccel; rec.LooseSec = (float)battle.R.Men.LooseHorseSec;
             foreach (var h in battle.LooseHorses)
-                if (h.Id > seenLoose && idx.TryGetValue(h.UnitId, out var hu)) rec.Loose.Add(new LooseRec { Id = h.Id, Unit = hu, Man = h.ManId, X = (float)h.X, Y = (float)h.Y, T0 = (float)h.T0, Dir = (float)h.Dir, Facing = (float)h.Facing });
+                if (h.Id > seenLoose && idx.TryGetValue(h.UnitId, out var hu)) rec.Loose.Add(new LooseRec { Id = h.Id, Unit = hu, Man = h.ManId, F0 = fr, X = (float)h.X, Y = (float)h.Y, T0 = (float)h.T0, Dir = (float)h.Dir, Facing = (float)h.Facing, P = new List<float> { (float)h.X, (float)h.Y } });
+            LooseStep(fr);
             seenLoose = Math.Max(seenLoose, battle.LooseHorsesTotal);
             for (; seenDead < battle.Deaths.Count; seenDead++)
             {

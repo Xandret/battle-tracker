@@ -464,7 +464,9 @@ namespace Journal.Viewer
         // Brace — защитник ждёт удара своего противника (0…1, к мигу удара — 1): щит или оружие навстречу
         // Z — высота над землёй (Г104: на стене 9 м, на башне 11)
         // Role — 1 полководец, 2 стража, 3 — свой командир отряда (Алекс 29.11.2026: он у каждого отряда), 0 — рядовой
-        readonly Dictionary<int, int> arr0 = new Dictionary<int, int>(), side0 = new Dictionary<int, int>();
+        readonly Dictionary<int, int> arr0 = new Dictionary<int, int>(), side0 = new Dictionary<int, int>(), arrN = new Dictionary<int, int>();
+        // щит бойца, нарисованного последним (DrawMan): середина, ось вдоль щита, поднят ли над головой — по ним ставятся стрелы в щите
+        bool shOk, shRaise; float shX, shY, shAx, shAy;
         // Г138: сбитый щит и отбив острия — окна короче кадра записи, поэтому берём и следующий кадр (он знает то, что началось после этого)
         readonly Dictionary<int, (float at, float to)> ev1 = new Dictionary<int, (float, float)>(), ev2 = new Dictionary<int, (float, float)>(), ev3 = new Dictionary<int, (float, float)>();
         void Evs(MenFrame f, float t)
@@ -485,7 +487,7 @@ namespace Journal.Viewer
             if (k.Side != null && k.Side != "none") { s = k.Copy(); s.Weapon = k.Side; s.Base = Kits.Base(k.Side); s.BowPart = null; }
             return sideKits[k] = s;
         }
-        struct ManP { public byte Role; public float X, Y, Face, Sp, Ph, Shot, Ap, Parry, MeleeFor, Down, Rise, Impact, Brace, Z, HeadYaw, Act, Still; public int Id, Seed, Rank, Fig, Blow; public bool Atk, Vis, Second, Mel, WPar, Low; public byte Kind, Hurt, Out, Side, ArrOut; public float LanceLost, SwordAt, Reach, ArrAge, ArrRel, SideAt, KnAt, KnTo, BtAt, TpAt, TpTo; public Kit Kit; }
+        struct ManP { public byte Role; public float X, Y, Face, Sp, Ph, Shot, Ap, Parry, MeleeFor, Down, Rise, Impact, Brace, Z, HeadYaw, Act, Still; public int Id, Seed, Rank, Fig, Blow; public bool Atk, Vis, Second, Mel, WPar, Low; public byte Kind, Hurt, Out, Side, ArrOut, ArrCnt; public int ArrK; public float LanceLost, SwordAt, Reach, ArrAge, ArrRel, SideAt, KnAt, KnTo, BtAt, TpAt, TpTo; public Kit Kit; }
         // Out — исход своего удара (Г138: 1 мимо, 2 на щит, 3 отбит, 4 на доспех, 5 ранен, 6 пал), Side — сторона удара (0 слева, 1 справа),
         // Reach — расстояние до цели удара, м (0 — неизвестно): оружие останавливается на цели, а не проходит сквозь неё (Алекс 01.12.2026)
         int curFi;   // кадр записи, который сейчас рисуем (для расстояния до противника)
@@ -673,7 +675,8 @@ namespace Journal.Viewer
             curFi = fi;
             if (rec.MenMelee) { Fill(mel0, m0); Fill(mel1, m1); Downs(m0); unitMel = mel0.Count > 0; }
             hurt0.Clear(); low0.Clear(); lance0.Clear(); ix0.Clear(); ix1.Clear(); arr0.Clear(); side0.Clear();
-            if (m0.Arr != null) for (int k = 0; k < m0.Arr.Length; k++) arr0[m0.Arr[k] & 0xFFFFFF] = k;
+            arrN.Clear();
+            if (m0.Arr != null) for (int k = 0; k < m0.Arr.Length; k++) { int ai = m0.Arr[k] & 0xFFFFFF; arr0[ai] = k; arrN[ai] = arrN.TryGetValue(ai, out var an) ? an + 1 : 1; }
             if (m0.Side != null) for (int k = 0; k < m0.Side.Length; k++) side0[m0.Side[k]] = k;
             ev1.Clear(); ev2.Clear(); ev3.Clear(); Evs(m0, t); Evs(m1, t);
             if (rec.Pairs)
@@ -741,7 +744,7 @@ namespace Journal.Viewer
                 float imp = horse && vis ? ImpactAge(ui, id, fi, t) : -1;
                 float z0 = m0.Z != null && id < m0.Z.Length ? m0.Z[id] : 0, z1 = m1.Z != null && id < m1.Z.Length ? m1.Z[id] : 0;
                 M.Add(new ManP { X = x, Y = y, Z = z0 + (z1 - z0) * q, Face = h * Mathf.Deg2Rad, Sp = sp, Ph = ph, Id = id, Seed = seed, Fig = fig, Vis = vis, Mel = mel0.ContainsKey(id), Low = low0.Contains(id), Hurt = (byte)(hurt0.TryGetValue(id, out var hz) ? 1 + (hz >> 24 & 3) | (hz >> 26 & 1) << 3 : 0),
-                    ArrAge = arr0.TryGetValue(id, out var ak) ? t - m0.ArrT[2 * ak] : -1, ArrRel = arr0.ContainsKey(id) ? m0.ArrT[2 * arr0[id] + 1] * Mathf.Deg2Rad : 0, ArrOut = (byte)(arr0.ContainsKey(id) ? m0.Arr[arr0[id]] >> 26 & 7 : 0), SideAt = side0.TryGetValue(id, out var sk) ? m0.SideT[sk] : float.NaN, KnAt = ev1.TryGetValue(id, out var e1) ? e1.at : float.NaN, KnTo = e1.to, BtAt = ev2.TryGetValue(id, out var e2) ? e2.at : float.NaN, TpAt = ev3.TryGetValue(id, out var e3) ? e3.at : float.NaN, TpTo = e3.to,
+                    ArrK = arr0.TryGetValue(id, out var ak) ? ak : -1, ArrCnt = (byte)(arrN.TryGetValue(id, out var acn) ? acn : 0), ArrAge = ak >= 0 && arr0.ContainsKey(id) ? t - m0.ArrT[2 * ak] : -1, ArrRel = arr0.ContainsKey(id) ? m0.ArrT[2 * arr0[id] + 1] * Mathf.Deg2Rad : 0, ArrOut = (byte)(arr0.ContainsKey(id) ? m0.Arr[arr0[id]] >> 26 & 7 : 0), SideAt = side0.TryGetValue(id, out var sk) ? m0.SideT[sk] : float.NaN, KnAt = ev1.TryGetValue(id, out var e1) ? e1.at : float.NaN, KnTo = e1.to, BtAt = ev2.TryGetValue(id, out var e2) ? e2.at : float.NaN, TpAt = ev3.TryGetValue(id, out var e3) ? e3.at : float.NaN, TpTo = e3.to,
                     LanceLost = lance0.TryGetValue(id, out var lk) ? m0.LanceT[2 * lk] : float.NaN, SwordAt = lance0.ContainsKey(id) ? m0.LanceT[2 * lance0[id] + 1] : float.NaN, Shot = float.NaN, Ap = -1, Parry = -1, MeleeFor = mfor, Down = dn, Rise = rise, Impact = imp,
                     Rank = (fig < info.Figs.Count ? (int)info.Figs[fig][3] : 0) * fd + m0.Row[id],
                     Role = (byte)(id == cmd ? (leader ? 3 : 1) : gset != null && gset.Contains(id) ? 2 : 0),
@@ -909,20 +912,24 @@ namespace Journal.Viewer
                 // Г138: стрела по зонам. На щит — искра и стрела торчит в щите; на доспех — холодный блик, стрела отскочила
                 if (m.ArrAge >= 0 && m.Down < 0)
                 {
-                    bool hasSh = m.Kit.ShieldTop != null;
-                    if (m.ArrOut == 2 && hasSh)
-                    {
-                        if (m.ArrAge < 0.12f) clangs.Add((m.X, m.Y, m.Face, m.ArrAge));
-                        if (ppm >= 16)
-                        {
-                            float dxa = Mathf.Sin(m.ArrRel), dya = -Mathf.Cos(m.ArrRel), wa = Mathf.Max(0.03f, 1.3f / ppm), fade = Mathf.Clamp01((25 - m.ArrAge) / 3);
-                            var ab = Aff.At(m.X, m.Y).R(m.Face); float sx0 = horse ? -0.3f : -0.28f, sy0 = horse ? -0.1f : -0.32f;
-                            Strip(air, ab, sx0, sy0, sx0 + dxa * 0.42f, sy0 + dya * 0.42f, wa, new Color32(196, 166, 118, (byte)(255 * fade)));
-                            Strip(air, ab, sx0 + dxa * 0.31f, sy0 + dya * 0.31f, sx0 + dxa * 0.4f, sy0 + dya * 0.4f, wa * 1.7f, new Color32(214, 208, 196, (byte)(255 * fade)));
-                        }
-                    }
+                    if (m.ArrOut == 2 && m.Kit.ShieldTop != null) { if (m.ArrAge < 0.12f) clangs.Add((m.X, m.Y, m.Face, m.ArrAge)); }
                     else if (m.ArrAge < 0.15f) glints.Add((m.X, m.Y, m.Face, m.ArrAge));
                 }
+                // стрелы в щите — до трёх, на самом щите: у опущенного торчат из его плоскости навстречу выстрелу, у поднятого над
+                // головой видны сверху короткими (стрела вошла почти отвесно)
+                if (m.ArrCnt > 0 && shOk && m.Down < 0 && ppm >= 16)
+                    for (int j = 0; j < m.ArrCnt; j++)
+                    {
+                        int k = m.ArrK - j; if (k < 0 || (m0.Arr[k] >> 26 & 7) != 2) continue;
+                        float at = m0.ArrT[2 * k], age = t - at, rel = m0.ArrT[2 * k + 1] * Mathf.Deg2Rad; if (age < 0) continue;
+                        int hs = m.Seed + Mathf.RoundToInt(at * 37);
+                        float dxa = Mathf.Sin(rel), dya = -Mathf.Cos(rel), wa = Mathf.Max(0.03f, 1.3f / ppm), fade = Mathf.Clamp01((25 - age) / 3), len = shRaise ? 0.17f : 0.42f;
+                        Aff ab;
+                        if (shRaise) ab = Aff.At(m.X, m.Y).R(m.Face).T(-0.03f + (H(hs, 71) - 0.5f) * 0.3f, -0.05f + (H(hs, 72) - 0.5f) * 0.3f);
+                        else { float off = (H(hs, 71) - 0.5f) * 0.3f; ab = Aff.At(shX + shAx * off, shY + shAy * off).R(m.Face); }
+                        Strip(air, ab, 0, 0, dxa * len, dya * len, wa, new Color32(196, 166, 118, (byte)(255 * fade)));
+                        Strip(air, ab, dxa * len * 0.72f, dya * len * 0.72f, dxa * len, dya * len, wa * 2.4f, new Color32(236, 232, 220, (byte)(255 * fade)));
+                    }
             }
         }
 
@@ -1056,7 +1063,7 @@ namespace Journal.Viewer
         const float KnockBack = 0.3f, BeatSec = 0.18f, BeatHit = 0.11f;   // возврат сбитого щита; взмах отбива и миг касания в нём
         void DrawMan(ManP m, string look, bool horse, bool flee, bool cheer, bool engaged, bool fireHere, bool shoot, bool active, float low, float t, Color32 col, float ppm)
         {
-            var kit = m.Kit; int s = m.Seed; float ph0 = H(s, 5); bool walking = m.Sp > 0.8f;
+            var kit = m.Kit; int s = m.Seed; float ph0 = H(s, 5); bool walking = m.Sp > 0.8f; shOk = false;
             if (m.Down >= 0 && m.Rise > 0 && !horse) { DrawDown(m, col); return; }
             float rot = 0, ox = 0, oy = 0, step = 0, ap = -1; int blow = 0;
             if (m.Atk && m.Ap >= 0) { ap = m.Ap; blow = m.Blow; }   // Б2: удар — когда он в движке
@@ -1296,6 +1303,7 @@ namespace Journal.Viewer
                 float e = a < 0.07f ? a / 0.07f : 1 - (a - 0.07f) / back; e = e * e * (3 - 2 * e);
                 W2 = new[] { W2[0], W2[1], W2[2] + (wb == "pike" ? 0.2f : 0.42f) * e, W2[3], W2[4] };
             }
+            if (Sh != null && kit.ShieldTop != null) { var sa = Pose(Mm, Sh); float sl = Mathf.Sqrt(sa.a * sa.a + sa.b * sa.b); shOk = sl > 1e-4f; shRaise = raise; shX = sa.e; shY = sa.f; shAx = sa.a / Mathf.Max(1e-4f, sl); shAy = sa.b / Mathf.Max(1e-4f, sl); }
             // плоский боец (В18); стрелок в рукопашной держит запасное оружие одной рукой
             float sway = walking && !m.Atk ? (m.Sp > 2.6f ? 0.11f : 0.07f) * step : 0;
             Flat(kit, bas.T(ox, oy), Mm, sway, wpn, wpn != null ? W2 : null, Sh, st, bowSt, xb, raise, false, false, col, Vector4.zero);
@@ -1559,6 +1567,15 @@ namespace Journal.Viewer
 
         // ── павшие и кровь (В8, В13) ──
         static readonly Color32 Blood = new Color32(123, 18, 18, 255);
+        const float DismountSec = 9;
+        // пеший облик всадника: то же тело и щит, в руке клинок вместо копья
+        readonly Dictionary<Kit, Kit> footKits = new Dictionary<Kit, Kit>();
+        Kit FootKit(Kit k)
+        {
+            if (footKits.TryGetValue(k, out var f)) return f;
+            f = k.Copy(); f.Horse = false; if (Kits.Base(f.Weapon) == "lance" || Thrust(Kits.Base(f.Weapon))) { f.Weapon = "sword"; f.Base = "sword"; }
+            return footKits[k] = f;
+        }
         void DrawDead(double t, int f0, Color32[] unitCol, Func<float, float, float, bool> In)
         {
             var solid = new Vector4(0, 0, 1, 0); var disc = men.Get("util/disc");
@@ -1586,6 +1603,26 @@ namespace Journal.Viewer
                 // павший с известным номером — в своём комплекте (тот же выбор, что у живого бойца)
                 var u = kits[dd.Unit]; var kit = dd.Man > 0 ? u[(int)(H(rec.Units[dd.Unit].Id * 7919 + dd.Man, 4) * u.Length)] : u[(int)(H(seed, 50) * u.Length)];
                 var col = unitCol[dd.Unit];
+                // Г138: пал конь, а всадник жив (выбыл, не убит) — слетает, 1,3 с лежит, встаёт и пешком, прихрамывая, уходит в тыл;
+                // через DismountSec пропадает (последние 1,5 с тает). В счёте боя он выбывший: в строй не возвращается
+                if (dd.Part == 3 && kit.Horse && !dd.Killed && age > 0.55f + 1.3f)
+                {
+                    float he0 = 1, wt = age - 1.85f;
+                    var fm0 = Aff.At(X, Y).R(a + Mathf.PI / 2 + (H(seed, 52) - 0.5f) * 0.5f);
+                    corpses.Quad(dead.Get(kit.DeadHorse), fm0.S(1, he0).T(0, -0.6f), col, new Vector4(0, 0.38f, 0, 0));
+                    if (wt < DismountSec)
+                    {
+                        var land = fm0.T(-0.9f, 0.3f); float rear = (dd.Facing + 180 + (H(seed, 61) - 0.5f) * 50) * Mathf.Deg2Rad;
+                        float up = Mathf.Clamp01(wt / 0.6f), go = Mathf.Max(0, wt - 0.6f), dist = 1.15f * go, ph = go * 1.5f;
+                        float wx = land.e + Mathf.Sin(rear) * dist, wy = land.f - Mathf.Cos(rear) * dist;
+                        byte al = (byte)(255 * Mathf.Clamp01((DismountSec - wt) / 1.5f)); var c2 = col; c2.a = al;
+                        var fk = FootKit(kit); var (W0, S0) = Rest(fk, 0, 0);
+                        float limp = go > 0 ? Mathf.Sin(ph * 6.283f) : 0;
+                        var wm = Aff.At(wx, wy).R(Mathf.LerpAngle(dd.Facing, dd.Facing + 180 + (H(seed, 61) - 0.5f) * 50, Ease(up)) * Mathf.Deg2Rad + 0.09f * limp).S(0.6f + 0.4f * up, 0.6f + 0.4f * up);
+                        Flat(fk, wm, wm, 0, fk.Weapon, W0, S0, go > 0 ? limp * (limp > 0 ? 1 : 0.45f) : 0, 0, 0, false, false, false, c2, Vector4.zero);
+                    }
+                    continue;
+                }
                 bool rider = dd.Part == 3 && kit.Horse, wounded = !dd.Killed && !rider;
                 // удар (В13): первые 0,15 с боец ещё стоит — его качнуло по удару; потом падает
                 if (age < 0.15f && !rider)
@@ -1711,11 +1748,24 @@ namespace Journal.Viewer
             {
                 float tau = t - h.T0; if (tau < 0 || tau > rec.LooseSec || h.Unit >= kits.Length) continue;
                 float v = Mathf.Min(rec.LooseMps, rec.LooseAcc * tau), sd = tau < ta ? 0.5f * rec.LooseAcc * tau * tau : 0.5f * rec.LooseAcc * ta * ta + rec.LooseMps * (tau - ta);
-                float a = h.Dir * Mathf.Deg2Rad, x = h.X + Mathf.Sin(a) * sd, y = h.Y - Mathf.Cos(a) * sd;
+                float a = h.Dir * Mathf.Deg2Rad, x = h.X + Mathf.Sin(a) * sd, y = h.Y - Mathf.Cos(a) * sd, pathFace = float.NaN;
+                // путь из записи (обходит отряды и лес): место — между точками кадров, курс — по отрезку, сглажен с соседним
+                if (h.P != null && h.P.Count >= 4)
+                {
+                    float fp = Mathf.Max(0, t / (float)rec.Dt - h.F0); int n2 = h.P.Count / 2, i0 = Mathf.Min((int)fp, n2 - 2); float q = Mathf.Clamp01(fp - i0);
+                    x = Mathf.Lerp(h.P[2 * i0], h.P[2 * i0 + 2], q); y = Mathf.Lerp(h.P[2 * i0 + 1], h.P[2 * i0 + 3], q);
+                    float hx = h.P[2 * i0 + 2] - h.P[2 * i0], hy = h.P[2 * i0 + 3] - h.P[2 * i0 + 1];
+                    if (hx * hx + hy * hy > 1e-4f)
+                    {
+                        float h0 = Mathf.Atan2(hx, -hy) * Mathf.Rad2Deg, h1 = h0;
+                        if (i0 + 2 < n2) { float jx = h.P[2 * i0 + 4] - h.P[2 * i0 + 2], jy = h.P[2 * i0 + 5] - h.P[2 * i0 + 3]; if (jx * jx + jy * jy > 1e-4f) h1 = Mathf.Atan2(jx, -jy) * Mathf.Rad2Deg; }
+                        pathFace = Mathf.LerpAngle(h0, h1, q);
+                    }
+                }
                 if (!In(x, y, 3)) continue;
                 var u = kits[h.Unit]; int seed = rec.Units[h.Unit].Id * 7919 + h.Man; var kit = u[(int)(H(seed, 4) * u.Length)];
                 if (!kit.Horse) continue;
-                float face = (h.Facing + Mathf.Clamp(Mathf.DeltaAngle(h.Facing, h.Dir), -120 * tau, 120 * tau)) * Mathf.Deg2Rad;
+                float face = (float.IsNaN(pathFace) ? h.Facing + Mathf.Clamp(Mathf.DeltaAngle(h.Facing, h.Dir), -120 * tau, 120 * tau) : pathFace) * Mathf.Deg2Rad;
                 byte al = (byte)(255 * Mathf.Clamp01((rec.LooseSec - tau) / 1.5f));
                 var col = unitCol[h.Unit]; col.a = al; var white = new Color32(255, 255, 255, al); var z = Vector4.zero;
                 var bas = Aff.At(x, y).R(face);
