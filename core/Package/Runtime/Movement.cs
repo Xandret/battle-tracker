@@ -924,6 +924,15 @@ namespace BattleCore
             // Г138: в схватке строй не перестраивается — ни шире, ни у́же: колонна, пойманная в броде, бьётся колонной. Раньше с новым
             // приказом «атаковать» она разом раздвигалась с 15 до 98 колонн под ударом — тысяча коней пересаживалась сквозь друг друга
             // (учебное поле, «Конница Дарлтонов», 120-я с: 35–57 тыс. пар «кони вплотную» за 15 с)
+            // Г138: враг рядом — колонна не разворачивается (кроме разворота к бою по приказу «атаковать», Г120): пересадка тысячи
+            // бойцов из 15 колонн в 57 занимает полминуты, и враг заставал отряд полуразвёрнутым — кони шли на места сквозь друг друга
+            // уже в схватке (учебное поле, «Конница Дарлтонов»: 381 тыс. пар «кони вплотную» против 93 тыс. у пришедшей колонной)
+            if (M.NoWidenNearFoe && !deploy && want > m.Cols)
+                foreach (var q in ms)
+                {
+                    if (q == m || q.Gone || q.Fleeing || q.P.Figs.Count == 0 || q.P.U.Soldiers <= 0 || MenBodies.SameSidePublic(m.P.U, q.P.U)) continue;
+                    if (JsMath.Hypot(q.P.X - m.P.X, q.P.Y - m.P.Y) - Math.Max(q.P.Fp.Front, q.P.Fp.Depth) / 2 - Math.Max(P.Fp.Front, P.Fp.Depth) / 2 < M.NoWidenFoeM) { want = m.Cols; break; }
+                }
             if (M.NoReformInMelee && m.InMelee) want = Math.Min(m.Cols, m.NominalCols);
             if (want != m.Cols) { SetCols(m, want); m.NarrowSince = 0; m.NarrowFriend = want < m.NominalCols && wantFriend; }
             if (M.SplitAround && M.MenBodies && M.SlotMorphK > 0 && m.Figs.Count == n) SplitAround(m, m.Cols == m.NominalCols, s, tail, r);
