@@ -170,6 +170,8 @@ namespace Journal.Play
                     p.BeginPath(); p.Arc(P(11, 13), 7 * s, Angle.Degrees(90), Angle.Degrees(340)); p.Stroke(); Poly(21, 9, 15, 7, 17, 13); break;
                 case "menu":
                     Line(4, 7, 20, 7); Line(4, 12, 20, 12); Line(4, 17, 20, 17); break;
+                case "follow":    // отряд идёт за отрядом: два строя и стрелка между ними
+                    Line(13, 5, 21, 5); Line(13, 8, 21, 8); Line(3, 17, 11, 17); Line(3, 20, 11, 20); Line(8, 14, 14, 10); Poly(16, 9, 11, 9.5f, 14, 13); break;
                 case "duel":      // два бойца, клинки скрещены
                     Ring(6, 6, 2.4f); Ring(18, 6, 2.4f); Line(6, 10, 6, 21); Line(18, 10, 18, 21); Line(8, 15, 15, 8); Line(16, 15, 9, 8); break;
                 case "move":      // стрелка вперёд со следом

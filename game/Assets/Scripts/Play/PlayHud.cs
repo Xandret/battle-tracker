@@ -403,6 +403,7 @@ namespace Journal.Play
             Add("hold", "Держать", "Д", () => pc.Hold(), "Стоять на месте");
             Add("retreat", "Отступить", "О", () => pc.Retreat(), "Пятиться лицом к врагу на половине нормы");
             Add("rally", "Сплотить", "С", () => pc.Rally(), "Бегущим: когда враг дальше 150 м — бросок d100 ≤ дисциплина");
+            Add("follow", "Следом", "Л", () => pc.ToggleFollow(), "Идти следом за отрядом — своим или вражеским: нажми (Л), потом ПКМ по нему; или Ctrl + ПКМ. Отряд держится рядом с целью и сам в бой не вступает; напали — отвечает. Цель пропала — встаёт.");
             Add("cancel", "Отменить", "⌫", () => pc.Cancel(), "Снять новый приказ — отряд продолжит прежний");
             // построение (Г101, Г106): кнопка «Строй» — значок текущего строя, щелчок — ряд всех строев над панелью
             Add("formation", "Строй", "▴", () => ToggleForms(), "Строй отряда: глубина, ряды, фигура. Перестраиваются на месте, бойцы идут на новые места шагом");
@@ -466,7 +467,7 @@ namespace Journal.Play
             double tin = pc.ShowTime - pc.TurnStartTime;
             phaseText.text = pc.Phase == PlayPhase.Over ? "Битва окончена" : pc.Deploying ? "Расстановка" : orders ? "Приказы" : pc.Paused ? "Пауза" : "Идёт ход";
             goButton.text = pc.Deploying ? "К БОЮ" : "ХОД!";
-            phaseSub.text = orders && pc.Dragging ? "Колесо — повернуть строй · Q/E — по 15° · тяни слева направо — фронт вперёд · Shift — приказ следом" : orders && pc.MidTurn ? $"Пауза посреди хода ({tin:0.0} с): приказы — с этого мига · Enter — дальше" : orders ? (pc.DeployWall ? "Отпусти — отряд встанет на стену фронтом наружу" : pc.GateHover >= 0 ? "Щелчок по воротам — открыть или закрыть" : pc.CanDeploy ? (pc.DeployDragging && !pc.DeployOk ? "Здесь не встать: за своей зоной или нет места" : "ЛКМ — тянуть отряд · ПКМ протяжкой — встать линией под углом · Q/E — повернуть") : $"Новых приказов: {s.Pending.Count} · ПКМ по врагу — отряд идёт за ним · Shift + ПКМ — приказ следом · Enter — «Ход!»") : showing ? (pc.Computing && GameSettings.ComputeFirst ? $"Считаю ход… {pc.ComputeProgress * 100:0}%" : $"{tin:0.0} с из {bt.R.Move.TurnSec:0} · пробел — пауза" + (pc.ShowLag < 0.85f ? $" · счёт не успевает — показ ×{pc.ShowLag * pc.Speed:0.0}" : "")) : s.Outcome ?? "";
+            phaseSub.text = orders && pc.Dragging ? "Колесо — повернуть строй · Q/E — по 15° · тяни слева направо — фронт вперёд · Shift — приказ следом" : orders && pc.MidTurn ? $"Пауза посреди хода ({tin:0.0} с): приказы — с этого мига · Enter — дальше" : orders ? (pc.DeployWall ? "Отпусти — отряд встанет на стену фронтом наружу" : pc.GateHover >= 0 ? "Щелчок по воротам — открыть или закрыть" : pc.CanDeploy ? (pc.DeployDragging && !pc.DeployOk ? "Здесь не встать: за своей зоной или нет места" : "ЛКМ — тянуть отряд · ПКМ протяжкой — встать линией под углом · Q/E — повернуть") : $"Новых приказов: {s.Pending.Count} · ПКМ по врагу — атака · Ctrl + ПКМ по отряду — идти следом · Shift + ПКМ — приказ в очередь · Enter — «Ход!»") : showing ? (pc.Computing && GameSettings.ComputeFirst ? $"Считаю ход… {pc.ComputeProgress * 100:0}%" : $"{tin:0.0} с из {bt.R.Move.TurnSec:0} · пробел — пауза" + (pc.ShowLag < 0.85f ? $" · счёт не успевает — показ ×{pc.ShowLag * pc.Speed:0.0}" : "")) : s.Outcome ?? "";
             progressFill.style.width = Length.Percent(showing ? (float)(100 * tin / bt.R.Move.TurnSec) : orders ? 0 : 100);
             goButton.EnableInClassList("hidden", !orders);
             speedGroup.EnableInClassList("hidden", !showing);
@@ -707,6 +708,7 @@ namespace Journal.Play
             OrderKind.Attack => o.Charge ? "charge" : "attack",
             OrderKind.Hold => "hold",
             OrderKind.Retreat => "retreat",
+            OrderKind.Follow => "follow",
             OrderKind.Rally => "rally",
             _ => "move",
         };
@@ -897,6 +899,7 @@ namespace Journal.Play
                 case OrderKind.Attack: { var t = pc.Battle.ById(o.TargetId); return (o.Charge ? "натиск на " : "атаковать ") + $"«{t?.P.U.Name}»"; }
                 case OrderKind.Hold: return "держать позицию";
                 case OrderKind.Retreat: return "отступить";
+                case OrderKind.Follow: { var t = pc.Battle.ById(o.TargetId); return $"идти следом за «{t?.P.U.Name}»"; }
                 case OrderKind.Rally: return "сплотиться";
                 default: return "идти";
             }
@@ -927,7 +930,7 @@ namespace Journal.Play
                 kv.Value.EnableInClassList("is-off", !on);
             }
             orderBtn["charge"].EnableInClassList("is-on", pc.ChargeMode);
-            orderBtn["duel"].EnableInClassList("is-on", pc.DuelMode);
+            orderBtn["duel"].EnableInClassList("is-on", pc.DuelMode); orderBtn["follow"].EnableInClassList("is-on", pc.FollowMode);
             string rn = pc.Selected != null && pc.Battle != null ? pc.Battle.RanksName(pc.Selected.P.U) : null;
             string cur = "f-line";
             foreach (var (k, name) in new[] { ("f-skirmish", "цепь"), ("f-line", "линия"), ("f-deep", "глубокий строй"), ("f-column", "колонна") })

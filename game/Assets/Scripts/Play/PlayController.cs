@@ -443,6 +443,18 @@ namespace Journal.Play
             if (foes[0].d > range) return $"ближайший вражеский полководец «{CommanderOf(foes[0].e).Name}» («{foes[0].e.P.U.Name}») в {foes[0].d:0} м — вызвать можно не дальше {range:0} м";
             return null;
         }
+        // приказ «идти следом» (Алекс 03.12.2026, отзыв тестера; движок dev 577f411): кнопка или Л, потом ПКМ по отряду — своему или
+        // чужому; то же — Ctrl + ПКМ по отряду. Отряд держится у цели на удалении из правил и сам в рукопашную не идёт
+        public bool FollowMode { get; set; }
+        bool dragFollow;
+        public void ToggleFollow()
+        {
+            if (FollowMode) { FollowMode = false; Say("«Идти следом» — отменено"); return; }
+            if (Selection.Count == 0 || NoOrders()) return;
+            if (Deploying) { Say("«Идти следом» — когда начнётся бой"); return; }
+            FollowMode = true;
+            Say("Идти следом: ПКМ по отряду, за которым идти, — своему или вражескому · Esc — отмена");
+        }
         public void ToggleDuel()
         {
             if (DuelMode) { DuelMode = false; Say("Вызов на поединок — отменён"); return; }
@@ -1172,7 +1184,7 @@ namespace Journal.Play
             }
             Selected = Selection.Count > 0 ? Selection[Selection.Count - 1] : null;
             if (Selected != null) ActiveSide = SideOf(Selected);
-            ChargeMode = false; if (Inspecting) DuelMode = false;
+            ChargeMode = false; FollowMode = false; if (Inspecting) DuelMode = false;
             Changed?.Invoke();
         }
 
@@ -1302,6 +1314,7 @@ namespace Journal.Play
             {
                 if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) Go();
                 if (kb.spaceKey.wasPressedThisFrame && Phase == PlayPhase.Showing) Paused = !Paused;
+                if (kb.escapeKey.wasPressedThisFrame && FollowMode) { FollowMode = false; Say("«Идти следом» — отменено"); }
                 if (kb.escapeKey.wasPressedThisFrame && DuelMode) { DuelMode = false; Say("Вызов на поединок — отменён"); }
                 else if (kb.escapeKey.wasPressedThisFrame && GmPlacing == null && AiPicking == null) { if (Dragging) CancelDrag(); else if (Selection.Count > 0) Select(null); else MenuRequested?.Invoke(); }
                 if (ctrl && kb.aKey.wasPressedThisFrame) SelectMany(Battle.Movers.Where(m => SideOf(m) == ActiveSide));
@@ -1312,6 +1325,7 @@ namespace Journal.Play
                     if (kb.cKey.wasPressedThisFrame) Rally();     // С
                     if (kb.backspaceKey.wasPressedThisFrame) Cancel();
                     if (kb.yKey.wasPressedThisFrame) WallSelected();   // Н — на стену
+                    if (kb.kKey.wasPressedThisFrame) ToggleFollow();   // Л — идти следом
                     if (kb.gKey.wasPressedThisFrame) ToggleDuel();   // П — поединок (нельзя — скажет почему)
                     if (Deploying && !Dragging && DeployUnit == null) { if (kb.qKey.wasPressedThisFrame) DeployTurn(-15); if (kb.eKey.wasPressedThisFrame) DeployTurn(15); }
                 }
@@ -1406,6 +1420,7 @@ namespace Journal.Play
             if (viewer != null) viewer.WheelTaken = true;
             { float wh = mouse.scroll.ReadValue().y; if (Mathf.Abs(wh) > 0.01f) DragTurn = MoveSim.Norm(DragTurn + (wh > 0 ? -WheelTurnDeg : WheelTurnDeg)); }
             bool alt = kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed);
+            dragFollow = !Deploying && (FollowMode || kb != null && (kb.leftCtrlKey.isPressed || kb.rightCtrlKey.isPressed));
             DragOrdersFor(alt);
             DragOrder = Selected != null && DragOrders.TryGetValue(Selected, out var mo) ? mo : null;
             if (Time.unscaledTime >= previewAt && DragOrder != null) { DragPreview = Battle.Preview(Selected, DragOrder); previewAt = Time.unscaledTime + 0.12f; }
@@ -1422,7 +1437,7 @@ namespace Journal.Play
             if (mouse.rightButton.wasReleasedThisFrame)
             {
                 var orders = DragOrders.ToList();
-                CancelDrag();
+                CancelDrag(); FollowMode = false;
                 if (Deploying) DeployTo(orders);
                 else if (kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed)) foreach (var kv in orders) OrderNext(kv.Key, kv.Value);
                 else foreach (var kv in orders) Order(kv.Key, kv.Value);
@@ -1448,7 +1463,7 @@ namespace Journal.Play
         public void DragFor(Vector2 from, Vector2 to, bool alt = false)
         {
             if (Phase != PlayPhase.Orders || Selection.Count == 0) return;
-            Dragging = true; DragFrom = from; DragTo = to;
+            Dragging = true; DragFrom = from; DragTo = to; dragFollow = FollowMode;
             DragOrdersFor(alt);
             DragOrder = Selected != null && DragOrders.TryGetValue(Selected, out var mo) ? mo : null;
             DragPreview = DragOrder != null ? Battle.Preview(Selected, DragOrder) : null;
@@ -1497,6 +1512,11 @@ namespace Journal.Play
             DragOrders.Clear();
             var group = Selection.Where(Present).ToList();
             if (group.Count == 0) return;
+            if (dragFollow)
+            {
+                var ft = UnitAt(DragFrom);
+                if (ft != null && !group.Contains(ft)) { foreach (var m in group) if (!m.Fleeing) DragOrders[m] = new MoveOrder { Kind = OrderKind.Follow, TargetId = ft.P.U.Id }; return; }
+            }
             var target = UnitAt(DragFrom, SideOf(group[0]));
             if (target != null && !group.Contains(target) && SideOf(target) != SideOf(group[0]))
             {

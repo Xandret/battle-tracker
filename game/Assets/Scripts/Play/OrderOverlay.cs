@@ -190,7 +190,7 @@ namespace Journal.Play
         // Путь, призрак строя в конце хода, стрелка курса; натиск — цветом пути до цели
         void QueuePoint(MoveOrder o, ref double x, ref double y)
         {
-            if (o.Kind == OrderKind.Attack) { var t = pc.Battle.ById(o.TargetId); if (t != null && (pc.ViewSide == 0 || pc.SeenNow(t))) { x = t.P.X; y = t.P.Y; } }
+            if (o.Kind == OrderKind.Attack || o.Kind == OrderKind.Follow) { var t = pc.Battle.ById(o.TargetId); if (t != null && (pc.ViewSide == 0 || pc.SeenNow(t))) { x = t.P.X; y = t.P.Y; } }
             else if (o.Kind == OrderKind.Move || o.Kind == OrderKind.Retreat) { x = o.X; y = o.Y; }
         }
         void Plan(Mover m, OrderPreview p, Color32 col, float px, bool full)
@@ -209,7 +209,7 @@ namespace Journal.Play
         // приказ группе, пока его тянут: атака — линия к цели; движение — линия к месту и призрак строя с курсом
         void GroupGhost(Mover m, MoveOrder o)
         {
-            if (o.Kind == OrderKind.Attack)
+            if (o.Kind == OrderKind.Attack || o.Kind == OrderKind.Follow)
             {
                 var t = pc.Battle.ById(o.TargetId);
                 if (t != null) Line(m.P.X, m.P.Y, t.P.X, t.P.Y, o.Charge ? Ok : Gold, 1.5f, dashed: true);
