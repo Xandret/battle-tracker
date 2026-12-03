@@ -497,6 +497,11 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("FLEND") != null) Rules.Base.Ai.FlankLineEnd = Environment.GetEnvironmentVariable("FLEND") != "0";
     if (Environment.GetEnvironmentVariable("HRIDER") != null) Rules.Base.Men.HorseRider = Environment.GetEnvironmentVariable("HRIDER") != "0";
     if (Environment.GetEnvironmentVariable("ZARMOR") != null) Rules.Base.Men.ZoneArmor = Environment.GetEnvironmentVariable("ZARMOR") != "0";
+    if (Environment.GetEnvironmentVariable("NWIDE") != null) { Rules.Base.Move.NoWidenNearFoe = Environment.GetEnvironmentVariable("NWIDE") != "0"; if (Environment.GetEnvironmentVariable("NWIDE") != "0" && Environment.GetEnvironmentVariable("NWIDE") != "1") Rules.Base.Move.NoWidenFoeM = double.Parse(Environment.GetEnvironmentVariable("NWIDE"), System.Globalization.CultureInfo.InvariantCulture); }
+    if (Environment.GetEnvironmentVariable("NNARROW") != null) Rules.Base.Move.NoNarrowFoeM = double.Parse(Environment.GetEnvironmentVariable("NNARROW"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("NNSHARE") != null) Rules.Base.Move.NoNarrowMinShare = double.Parse(Environment.GetEnvironmentVariable("NNSHARE"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("NTOFOE") != null) Rules.Base.Move.NarrowToFoe = Environment.GetEnvironmentVariable("NTOFOE") != "0";
+    if (Environment.GetEnvironmentVariable("NNCH") != null) Rules.Base.Move.NoNarrowChargeM = double.Parse(Environment.GetEnvironmentVariable("NNCH"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";
@@ -553,6 +558,12 @@ if (args.Length > 0 && args[0] == "smooth")
     var rep = Polygon.Smooth(args.Skip(1).Where((a, i) => a != "--all" && a != "--col" && !(ti >= 0 && i + 1 >= ti && i + 1 <= ti + 2) && !(tn >= 0 && (i + 1 == tn || i + 1 == tn + 1)) && !(td >= 0 && (i + 1 == td || i + 1 == td + 1))).ToArray());
     Console.WriteLine($"замеров {rep.Samples}, нарушений {rep.Count}; кони вплотную (Г122): {rep.HorsePairs} пар за {rep.HorseFrames} кадров отрядов, наибольшее {rep.HorsePairsWorst} — {rep.HorsePairsAt}; в схватке {rep.HorsePairsMelee}");
     foreach (var kv in rep.ByKind.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Key}: {kv.Value} (худшее {rep.Worst[kv.Key]:0.0})");
+    foreach (var kv in rep.AccWhy.OrderByDescending(k => k.Value).Take(16)) Console.WriteLine($"  разгон — {kv.Key}: {kv.Value}");
+    foreach (var g in rep.AccByUnit.GroupBy(k => k.Key.unit).OrderByDescending(g => g.Sum(x => x.Value.n)).Take(10))
+    {
+        Console.WriteLine($"  разгон · «{g.Key}»: {g.Sum(x => x.Value.n)}");
+        foreach (var x in g.OrderBy(x => x.Key.slot).Where(x => x.Value.n >= 1500)) Console.WriteLine($"      {x.Key.slot * 15,4} с: {x.Value.n,6} — {x.Value.what}");
+    }
     foreach (var kv in rep.SideWhy.OrderByDescending(k => k.Value).Take(10)) Console.WriteLine($"  конь вбок — {kv.Key}: {kv.Value}");
     foreach (var kv in rep.BodyJumps.OrderByDescending(k => k.Value).Take(8)) Console.WriteLine($"  курс тела коня прыгнул > 45°: {kv.Key} — {kv.Value} коней");
     foreach (var kv in rep.ByScene.OrderByDescending(k => k.Value)) Console.WriteLine($"  сцена «{kv.Key}»: {kv.Value}{(rep.HorseByScene.TryGetValue(kv.Key, out var hp) ? $"; кони вплотную {hp}" : "")}");

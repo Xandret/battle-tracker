@@ -699,6 +699,34 @@ static class AiTests
             True(med[0] <= 1.2 && med[0] < med[1], $"от раны до падения (середина): с правилом {med[0]:0.00} с, без него {med[1]:0.00} с");
             True(Math.Abs(loss[0] - loss[1]) <= Math.Max(4, loss[1] * 0.15), $"потери с правилом {loss[0]:0}, без него {loss[1]:0}");
         });
+
+        yield return ("Г138: на разбеге в натиск строй не сужается — рыцари бьют цель, стоящую в проходе между двумя озёрами (уже их фронта): ближе NoNarrowChargeM к цели число колонн не уменьшается, удар приходит линией; без правила строй сужается перед самым ударом", () =>
+        {
+            double was = R.Move.NoNarrowChargeM; var narrowed = new int[2]; var cols0 = new int[2]; var melee = new bool[2];
+            try
+            {
+                for (int c = 0; c < 2; c++)
+                {
+                    R.Move.NoNarrowChargeM = c == 0 ? 120 : 0;
+                    var geo = Open(800, 700);
+                    Terrain.PaintRect(geo.Map, "t", 0, 30, 71, 50, Terrain.Id("water")); Terrain.PaintRect(geo.Map, "t", 88, 30, 159, 50, Terrain.Id("water"));   // проход 80 м: x 360…440, y 150…255
+                    var bt = new Battle(geo, R, new EngineContext { Rng = new Mulberry32(86).Next });
+                    var a = bt.Add(U("knights", 1, "Рыцари", 800, 1), 400, 520, 0); var b = bt.Add(U("infantry", 2, "Пехота", 400, 2), 400, 235, 180);
+                    bt.Order(b, new MoveOrder { Kind = OrderKind.Hold }); bt.Order(a, Attack(2, true));
+                    cols0[c] = a.NominalCols; int colsFar = -1;
+                    bt.Turn(tt =>
+                    {
+                        double gap = JsMath.Hypot(a.P.X - b.P.X, a.P.Y - b.P.Y) - Math.Max(b.P.Fp.Front, b.P.Fp.Depth) / 2 - a.P.Fp.Depth / 2;
+                        if (gap >= 120) colsFar = a.Cols;
+                        else if (!a.InMelee && colsFar > 0 && a.Cols < colsFar) narrowed[c]++;
+                    });
+                    melee[c] = a.InMelee;
+                }
+            }
+            finally { R.Move.NoNarrowChargeM = was; }
+            True(melee[0] && narrowed[0] == 0, $"с правилом: в схватке {melee[0]}, шагов с сужением ближе 120 м — {narrowed[0]} (колонн {cols0[0]})");
+            True(narrowed[1] > 0, $"без правила: шагов с сужением ближе 120 м — {narrowed[1]}");
+        });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));
     static AiKind TaskOfKind(this Mover m, Battle bt) => bt.TaskOf(m).Kind;
