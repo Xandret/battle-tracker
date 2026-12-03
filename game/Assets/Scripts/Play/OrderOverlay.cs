@@ -95,6 +95,8 @@ namespace Journal.Play
                 {
                     var p = pc.Dragging ? pc.DragPreview : pc.PreviewOf(s);
                     if (p != null) Plan(s, p, Gold, main ? 2.5f : 2f, true);
+                    // пока приказ тянут — крупная стрелка «лицом сюда» в самой точке приказа: курс виден, когда его крутят колесом или Q/E
+                    if (main && pc.Dragging && pc.DragOrder != null && pc.DragOrder.Kind == OrderKind.Move && !double.IsNaN(pc.DragOrder.Facing)) Arrow(pc.DragOrder.X, pc.DragOrder.Y, pc.DragOrder.Facing, s.P.Fp.Depth / 2 + 14, Ok, 3.5f);
                 }
                 double range = main && s.P.U.Weapon == "ranged" ? BattleMap.RangeOf(s.P.U, pc.Battle.R) : 0;
                 if (range > 0) Circle(s.P.X, s.P.Y, range + s.P.Fp.Depth / 2, Range, 1.5f, true);

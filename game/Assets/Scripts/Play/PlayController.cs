@@ -1387,6 +1387,9 @@ namespace Journal.Play
             // Q/E при зажатой ПКМ — курс по 15° (встать лицом куда угодно, хоть назад от пути: дойдёт и развернётся)
             if (kb != null && kb.qKey.wasPressedThisFrame) DragTurn = MoveSim.Norm(DragTurn - 15);
             if (kb != null && kb.eKey.wasPressedThisFrame) DragTurn = MoveSim.Norm(DragTurn + 15);
+            // колесо при зажатой ПКМ — курс плавно, по 5° на щелчок (отзыв тестера 0.3.51: крутить строй при приказе неудобно); камера в это время не приближается
+            if (viewer != null) viewer.WheelTaken = true;
+            { float wh = mouse.scroll.ReadValue().y; if (Mathf.Abs(wh) > 0.01f) DragTurn = MoveSim.Norm(DragTurn + (wh > 0 ? -WheelTurnDeg : WheelTurnDeg)); }
             bool alt = kb != null && (kb.leftAltKey.isPressed || kb.rightAltKey.isPressed);
             DragOrdersFor(alt);
             DragOrder = Selected != null && DragOrders.TryGetValue(Selected, out var mo) ? mo : null;
@@ -1421,7 +1424,8 @@ namespace Journal.Play
             return true;
         }
         public double DragTurn { get; private set; }   // доворот курса приказа клавишами Q/E, °
-        void CancelDrag() { Dragging = false; DragPreview = null; DragOrder = null; DragOrders.Clear(); DragPreviews.Clear(); DragAdvice.Clear(); adviseAt = 0; }
+        const double WheelTurnDeg = 5;
+        void CancelDrag() { if (viewer != null) viewer.WheelTaken = false; Dragging = false; DragPreview = null; DragOrder = null; DragOrders.Clear(); DragPreviews.Clear(); DragAdvice.Clear(); adviseAt = 0; }
 
         // для проверки из CLI: протянуть ПКМ от точки до точки карты (как мышью) и отпустить
         public void DragFor(Vector2 from, Vector2 to, bool alt = false)

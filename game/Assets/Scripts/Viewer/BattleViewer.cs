@@ -69,6 +69,7 @@ namespace Journal.Viewer
         public static bool KeysBlocked;                   // в поле интерфейса печатают — клавиши не камере и не приказам (задаёт игра)
         public bool InputBlocked;                         // окно игры поверх (меню, редактор армий) — камера клавиш и мыши не слушает
         public bool PlayInput;                            // управление игры: ЛКМ/ПКМ — игре, камера — средней кнопкой и клавишами (SetLive включает)
+        public bool WheelTaken;                           // колесо занято игрой (поворот строя при приказе) — камеру не приближает
         public Func<Vector2, bool> OverExternalUi;        // экранная точка над интерфейсом игры — колесо и сдвиг камеры её не трогают
         public Vector4 Insets;                            // px экрана под панелями игры: слева, сверху, справа, снизу — кадр (F) в остаток
         public bool Live => live;
@@ -219,7 +220,7 @@ namespace Journal.Viewer
         void Zoom(Mouse mouse, Vector2 mp)
         {
             float wheel = mouse.scroll.ReadValue().y;
-            if (Mathf.Abs(wheel) < 0.01f || !InScreen(mp) || OverUI(mp)) return;
+            if (Mathf.Abs(wheel) < 0.01f || !InScreen(mp) || OverUI(mp) || WheelTaken) return;
             Vector3 before = cam.ScreenToWorldPoint(mp);
             cam.orthographicSize = Mathf.Clamp(cam.orthographicSize * Mathf.Pow(0.85f, Mathf.Sign(wheel)), 1.5f, 4000f);
             Vector3 after = cam.ScreenToWorldPoint(mp);
