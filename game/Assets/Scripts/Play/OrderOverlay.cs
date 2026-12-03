@@ -58,7 +58,7 @@ namespace Journal.Play
                     var p = pc.PreviewOf(m);
                     if (p != null) Plan(m, p, GoldDim, 1.5f, false);
                 }
-            // очередь приказов (Shift + ПКМ): от конца приказа на ход — пунктиром к следующим точкам; кружков у точки — её номер в очереди
+            // очередь приказов (Shift + ПКМ): от конца приказа на ход — пунктиром к следующим точкам; у точки — её номер по порядку (2, 3)
             if (orders)
                 foreach (var m in pc.Battle.Movers)
                 {
@@ -70,7 +70,7 @@ namespace Journal.Play
                     {
                         double qx = px0, qy = py0; QueuePoint(q[k], ref qx, ref qy);
                         Line(px0, py0, qx, qy, q[k].Kind == OrderKind.Attack ? Ok : Gold, 2, dashed: true);
-                        for (int c = 0; c <= k; c++) Circle(qx, qy, 4 + 3 * c, Gold, 1.5f, false);
+                        Circle(qx, qy, 9 / ppm, Gold, 1.5f, false); Digit(qx, qy, k + 2, 5 / ppm, Gold, 1.8f);   // приказ на ход — первый, в очереди — 2 и 3
                         px0 = qx; py0 = qy;
                     }
                 }
@@ -278,6 +278,23 @@ namespace Journal.Play
             var a = P(-front / 2, -depth / 2); var b = P(front / 2, -depth / 2); var c = P(front / 2, depth / 2); var d = P(-front / 2, depth / 2);
             if (fill) { Quad(a, b, c, d, col); col = Gold; }
             Line(a.x, a.y, b.x, b.y, col, px + 1); Line(b.x, b.y, c.x, c.y, col, px); Line(c.x, c.y, d.x, d.y, col, px); Line(d.x, d.y, a.x, a.y, col, px);
+        }
+        // цифра штрихами (семь отрезков), h — полувысота в метрах карты
+        static readonly string[] Seg = { "abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg" };
+        void Digit(double cx, double cy, int n, double h, Color32 col, float px)
+        {
+            double w = h * 0.55; string sg = Seg[Math.Abs(n) % 10];
+            foreach (char c in sg)
+                switch (c)
+                {
+                    case 'a': Line(cx - w, cy - h, cx + w, cy - h, col, px); break;
+                    case 'b': Line(cx + w, cy - h, cx + w, cy, col, px); break;
+                    case 'c': Line(cx + w, cy, cx + w, cy + h, col, px); break;
+                    case 'd': Line(cx - w, cy + h, cx + w, cy + h, col, px); break;
+                    case 'e': Line(cx - w, cy, cx - w, cy + h, col, px); break;
+                    case 'f': Line(cx - w, cy - h, cx - w, cy, col, px); break;
+                    case 'g': Line(cx - w, cy, cx + w, cy, col, px); break;
+                }
         }
         void Arrow(double cx, double cy, double headDeg, double ahead, Color32 col, float px)
         {

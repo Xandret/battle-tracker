@@ -724,6 +724,15 @@ namespace Journal.Play
             detailType.text = $"{TypeName(u)} · {pc.Session.Name(PlayController.SideOf(m))}" + (more > 0 ? $" · и ещё {more} в группе" : "");
             double start = pc.Game.StartMen.TryGetValue(m, out var sm) ? sm : u.Soldiers;
             var st = Units.MoraleStage(u.Morale);
+            if (pc.IsFoe(m))
+            {
+                // отряд врага: числа — на глаз (до десятков), дух — словом, приказа и замысла ИИ не видно
+                Rows(("Бойцов", $"видно ≈ {System.Math.Round(u.Soldiers / 10) * 10:0}"), ("Боевой дух", pc.MoraleText(m)), ("Норма хода", $"{BattleMap.UnitSpeed(u, pc.Battle.R):0} м"), ("Местность", TerrainText(m)));
+                detailOrder.text = "Отряд врага: приказать ему нельзя.";
+                Adjutant(); GmBox();
+                detailPlan.RemoveFromClassList("is-bad"); detailPlan.RemoveFromClassList("is-good"); detailPlan.text = "";
+                return;
+            }
             Rows(("Бойцов", $"{u.Soldiers:0} из {start:0}"), ("Боевой дух", pc.MoraleText(m)), ("Дисциплина", $"{u.Discipline:0}"), ("Усталость", $"{u.Fatigue:0}%"),
                  ("Норма хода", $"{BattleMap.UnitSpeed(u, pc.Battle.R):0} м"), ("Местность", TerrainText(m)));
             var o = pc.Session.OrderOf(m);
@@ -873,10 +882,11 @@ namespace Journal.Play
                 r.Add(k); r.Add(v); detailRows.Add(r);
                 Hint(r, () => DetailHints.TryGetValue(k.text, out var h) ? h : null);
             }
+            for (int i = rows.Length; i < detailRows.childCount; i++) detailRows[i].style.display = DisplayStyle.None;   // лишние строки (панель врага короче)
             for (int i = 0; i < rows.Length; i++)
             {
                 var r = detailRows[i];
-                ((Label)r[0]).text = rows[i].k; ((Label)r[1]).text = rows[i].v;
+                r.style.display = DisplayStyle.Flex; ((Label)r[0]).text = rows[i].k; ((Label)r[1]).text = rows[i].v;
             }
         }
         string OrderText(MoveOrder o)

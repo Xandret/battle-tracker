@@ -29,6 +29,9 @@ namespace Journal.Play
         int activeSide = 1;
         public int ActiveSide { get => LockSide > 0 ? LockSide : activeSide; set => activeSide = value; }
         public bool IsFoe(Mover m) => ViewSide > 0 && SideOf(m) != ViewSide;
+        // выбран чужой отряд в кампании: его только смотрят — приказы, строй, расстановка и вызов не действуют
+        public bool Inspecting => LockSide > 0 && Selected != null && SideOf(Selected) != LockSide;
+        bool NoOrders() { if (!Inspecting) return false; Say("Это отряд врага — приказать ему нельзя"); return true; }
         // боевой дух: своим — число и ступень, врагу — только слово (Battle.MoraleLevel)
         public string MoraleText(Mover m) => IsFoe(m) ? Battle.MoraleWord(Battle.MoraleLevel(m)) : $"{m.P.U.Morale:0} — {Units.MoraleStage(m.P.U.Morale).Label}";
         public float MoraleBar(Mover m) => IsFoe(m) ? (3 - Battle.MoraleLevel(m)) / 3f : Mathf.Clamp01((float)(m.P.U.Morale / 100));             // чьи карточки внизу (Г79: обе стороны с одного экрана)
@@ -227,6 +230,7 @@ namespace Journal.Play
         // Q/E в расстановке без протяжки — выбранные поворачиваются на месте
         void DeployTurn(double by)
         {
+            if (Inspecting) return;
             int ok = 0; string last = null;
             foreach (var m in Selection.ToList())
             {
@@ -287,6 +291,7 @@ namespace Journal.Play
         }
         public void WallSelected()
         {
+            if (NoOrders()) return;
             if (Selection.Count == 1) { var m = Selection[0]; ToWall(m, m.P.X, m.P.Y); return; }
             int ok = 0; string last = null;
             foreach (var m in Selection.ToList())
@@ -374,6 +379,7 @@ namespace Journal.Play
         // Перестраиваются на месте (Battle.SetRanks): бойцы идут на новые места шагом; бегущий не перестраивается
         public void SetFormation(double share)
         {
+            if (NoOrders()) return;
             if (Phase != PlayPhase.Orders || Battle == null || Selection.Count == 0) return;
             int n = 0;
             foreach (var m in Selection)
@@ -401,6 +407,7 @@ namespace Journal.Play
         public string FormHover { get; set; }   // строй под мышью в ряду строев — призрак его контура у выбранных
         public void SetShape(string shape)
         {
+            if (NoOrders()) return;
             if (Phase != PlayPhase.Orders || Battle == null || Selection.Count == 0) return;
             int n = 0; string last = null;
             foreach (var m in Selection)
@@ -447,7 +454,7 @@ namespace Journal.Play
         public void Challenge(Mover target)
         {
             DuelMode = false;
-            if (Selected == null || target == null) return;
+            if (Selected == null || target == null || NoOrders()) return;
             var why = Battle.Challenge(Selected, target);
             Say(why == null ? $"«{CommanderOf(Selected)?.Name}» вызывает «{CommanderOf(target)?.Name}» — ответ до «Ход!»" : "Поединок: " + why);
             Changed?.Invoke();
@@ -1120,7 +1127,7 @@ namespace Journal.Play
             if (done && ShowTime >= turnEnd - 1e-6)
             {
                 ShowTime = turnEnd;
-                if (current != null) { current.End(Battle); Summaries.Add(current); current = null; }
+                if (current != null) { current.End(Battle, ViewSide); Summaries.Add(current); current = null; }
                 if (Session.Phase == BattleCore.Phase.Over) { Phase = PlayPhase.Over; recorder.Rec.Done = true; }
                 else Phase = PlayPhase.Orders;
                 MakeReviews();
@@ -1157,16 +1164,22 @@ namespace Journal.Play
         }
         void AfterSelect()
         {
-            if (LockSide > 0) Selection.RemoveAll(m => SideOf(m) != LockSide);   // чужие отряды в кампании не выбираются
+            // кампания: чужой отряд выбирается только один и только посмотреть (панель без чисел врага); вместе со своими — отбрасывается
+            if (LockSide > 0 && Selection.Count > 0)
+            {
+                if (Selection.Any(m => SideOf(m) == LockSide)) Selection.RemoveAll(m => SideOf(m) != LockSide);
+                else { var last = Selection[Selection.Count - 1]; Selection.Clear(); Selection.Add(last); }
+            }
             Selected = Selection.Count > 0 ? Selection[Selection.Count - 1] : null;
             if (Selected != null) ActiveSide = SideOf(Selected);
-            ChargeMode = false;
+            ChargeMode = false; if (Inspecting) DuelMode = false;
             Changed?.Invoke();
         }
 
         // ── приказы ──
         public bool Order(Mover m, MoveOrder o, bool quiet = false)
         {
+            if (LockSide > 0 && SideOf(m) != LockSide) { if (!quiet) Say("Это отряд врага — приказать ему нельзя"); return false; }
             if (Phase != PlayPhase.Orders) { Say("Приказы — между ходами"); return false; }
             string why = Session.SetOrder(m, o);
             if (why != null) { if (!quiet) Say(Selection.Count > 1 ? $"«{m.P.U.Name}»: {why}" : why); return false; }
@@ -1181,12 +1194,14 @@ namespace Journal.Play
         public void Rally() => ForGroup(m => new MoveOrder { Kind = OrderKind.Rally });
         public void Cancel()
         {
+            if (NoOrders()) return;
             bool any = false;
             foreach (var m in Selection) if (Session.Pending.Remove(m)) { QueuePreview(m); any = true; }
             if (any) Changed?.Invoke();
         }
         void ForGroup(Func<Mover, MoveOrder> make)
         {
+            if (NoOrders()) return;
             int ok = 0; string last = null;
             foreach (var m in Selection.ToList())
             {
@@ -1373,7 +1388,7 @@ namespace Journal.Play
                 }
             }
 
-            if (Phase != PlayPhase.Orders || Selection.Count == 0) { CancelDrag(); return; }
+            if (Phase != PlayPhase.Orders || Selection.Count == 0 || Inspecting) { CancelDrag(); return; }
             // поединок: ПКМ по вражескому отряду — вызов его полководцу
             if (DuelMode && mouse.rightButton.wasPressedThisFrame && (!ui || UiHover != null)) { Challenge(ui ? UiHover : Hover); return; }
             // ПКМ по земле — от точки под мышью; по табличке отряда — от самого отряда (атака)
@@ -1417,6 +1432,8 @@ namespace Journal.Play
         public bool OrderNext(Mover m, MoveOrder o)
         {
             if (Phase != PlayPhase.Orders) { Say("Приказы — между ходами"); return false; }
+            if (NoOrders()) return false;
+            if (Deploying) { Say("Приказ «следом» — когда начнётся бой: в расстановке отряды только ставят"); return false; }
             string why = Session.QueueOrder(m, o);
             if (why != null) { Say(Selection.Count > 1 ? $"«{m.P.U.Name}»: {why}" : why); return false; }
             Say($"«{m.P.U.Name}»: следом — приказ {Session.QueueOf(m).Count} в очереди");

@@ -40,7 +40,8 @@ namespace Journal.Play
         static string N(Mover m) => $"«{m.P.U.Name}»";
 
         // конец хода: сравнить со снимком; схватки, натиски и залпы — из данных боя за этот ход
-        public void End(Battle b)
+        // viewSide — чьими глазами сводка (0 — ГМ): про чужой отряд дух пишется словом из Battle.MoraleLevel, без ступеней своих
+        public void End(Battle b, int viewSide = 0)
         {
             Events.Clear(); Sides.Clear();
             foreach (var m in b.Movers)
@@ -58,7 +59,7 @@ namespace Journal.Play
                 else if (!m.Fleeing && s0.Soldiers > 0 && lost / s0.Soldiers >= 0.15) Add(45 + (int)(20 * lost / s0.Soldiers), side, "fight", $"{N(m)} потерял {lost:0} ({100 * lost / s0.Soldiers:0}%)", m);
                 // боевой дух упал на ступень ниже «держатся» — дрогнул
                 if (!m.Fleeing && !Out(m) && Units.MoraleStage(u.Morale).Label != Units.MoraleStage(s0.Morale).Label && u.Morale < s0.Morale && u.Morale < 40)
-                    Add(25, side, "broken", $"{N(m)}: {Units.MoraleStage(u.Morale).Label.ToLowerInvariant()}", m);
+                    Add(25, side, "broken", viewSide > 0 && side != viewSide ? $"{N(m)}: {Battle.MoraleWord(b.MoraleLevel(m))}" : $"{N(m)}: {Units.MoraleStage(u.Morale).Label.ToLowerInvariant()}", m);
             }
             foreach (var f in b.Fights)
             {
