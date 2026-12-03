@@ -829,6 +829,12 @@ namespace BattleCore
                 // не считает), а предел разгона там ломал охват, натиск и отход (Г68, Г90, Г94)
                 // Предел разгона — только в свободном ходу: в лесу (стволы толкают каждый шаг), на пересадке и сквозь своих (толкотня) — как было
                 double amax = tM[i].InMelee || man.Foe != null || (tFlag[i] & 16) != 0 ? (MR.MeleeAccelK > 0 && (tFlag[i] & 16) == 0 ? amaxOf[tMi[i]] * MR.MeleeAccelK : double.PositiveInfinity) : amaxOf[tMi[i]] * (tFree[i] ? 1 : MR.BodyAccelBusyK); bool stopFree = tYield[i] || tBlocked[i] != 0 || (tFlag[i] & 128) != 0 || man.Pushed;
+                // Г138: пересадка после потерь — шагом, без рывка: боец задних рядов без своего противника (колонна не в охвате) в схватке
+                // разгоняется не резче RearAccelK норм. Передний ряд, охват и те, у кого есть противник, — как были (MeleeAccelK): им
+                // надо успеть к врагу, строгий предел для всех замедлял рубку вдвое
+                if (MR.RearAccelK > 0 && MR.RearAccelK < MR.MeleeAccelK && tM[i].InMelee && man.Foe == null && (tFlag[i] & 16) == 0 && man.Row > 0 && man.Fig != null && !man.Fig.Wrap && !tM[i].Fleeing
+                    && (!MR.RearAccelHorseOnly || BattleMap.IsHorse(tM[i].P.U)))
+                    amax = Math.Min(amax, amaxOf[tMi[i]] * MR.RearAccelK);
                 man.Pushed = false;
                 if (BattleMap.IsHorse(tM[i].P.U) && !tM[i].Fleeing && !tM[i].InMelee && (tFlag[i] & 16) == 0 && man.Foe == null)   // одноколейность — только в свободном ходу: в натиске и схватке как было
                 {

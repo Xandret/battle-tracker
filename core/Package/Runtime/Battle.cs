@@ -403,7 +403,7 @@ namespace BattleCore
         // на поле: в строю или бежит — бегущего можно догнать и рубить, он не отвечает (Г70, как преследование за столом)
         static bool OnField(Mover m) => (m.P.U.Status == "active" || m.P.U.Status == "fled") && m.P.U.Soldiers > 0 && m.P.Figs.Count > 0 && !m.Gone;
         // начинает обмен (Г44) тот, у кого приказ «атаковать» или кто идёт; «держать позицию» и стоящий — отвечают
-        static bool Attacking(Mover m) => m.Order != null && (m.Order.Kind == OrderKind.Attack || m.Order.Kind == OrderKind.Move && !m.Done);
+        static bool Attacking(Mover m) => m.Order != null && (m.Order.Kind == OrderKind.Attack || m.Order.Kind == OrderKind.Move && !m.Done && m.Follow == null);   // идущий следом боя не начинает
         Fight FightOf(Mover x, Mover y) => Fights.FirstOrDefault(f => !f.Over && (f.A == x && f.B == y || f.A == y && f.B == x));
 
         // ── приказы (Г15) ──
@@ -415,7 +415,57 @@ namespace BattleCore
             m.Queue.Add(o); return null;
         }
         public void ClearQueue(Mover m) => m.Queue.Clear();
-        bool queueIssuing;
+        bool queueIssuing, followIssuing;
+        // «Идти следом»: где отряду встать сейчас — в Gap метрах от цели (край до края) с той стороны, где он стоит, лицом к ней.
+        // false — цели нет: уничтожена, ушла с поля, не видна стороне отряда
+        public bool FollowPoint(Mover m, MoveOrder o, out double x, out double y, out double facing)
+        {
+            x = m.P.X; y = m.P.Y; facing = m.P.Facing;
+            var t = ById(o.TargetId);
+            if (t == null || t == m || !OnField(t) || t.Gone) return false;
+            bool foe = Enemies(m.P.U, t.P.U);
+            if (foe && !Sees(FactionOf(m), t)) return false;
+            double gap = double.IsNaN(o.Gap) ? (foe ? R.Ai.FollowFoeM : R.Ai.FollowFriendM) : Math.Max(0, o.Gap);
+            double dx = m.P.X - t.P.X, dy = m.P.Y - t.P.Y, dl = JsMath.Hypot(dx, dy);
+            if (dl < 1e-6) { double h = (t.P.Facing + 180) * Math.PI / 180; dx = Math.Sin(h); dy = -Math.Cos(h); dl = 1; }
+            dx /= dl; dy /= dl;
+            // край цели в эту сторону: проекция её рамки на луч
+            double th = t.P.Facing * Math.PI / 180, fx = Math.Sin(th), fy = -Math.Cos(th);
+            double along = Math.Abs(dx * fx + dy * fy), across = Math.Abs(-dx * fy + dy * fx);
+            double dist = gap + along * t.P.Fp.Depth / 2 + across * t.P.Fp.Front / 2 + m.P.Fp.Depth / 2;
+            x = t.P.X + dx * dist; y = t.P.Y + dy * dist;
+            if (Geo != null) { x = Math.Max(1, Math.Min(Geo.W - 1, x)); y = Math.Max(1, Math.Min(Geo.H - 1, y)); }
+            facing = MoveSim.HeadingOf(t.P.X - x, t.P.Y - y);
+            return true;
+        }
+        void FollowUpdate(Mover m, bool force)
+        {
+            var o = m.Follow;
+            if (!FollowPoint(m, o, out var x, out var y, out var facing))
+            {
+                m.Follow = null;
+                followIssuing = queueIssuing = true;
+                try { Order(m, new MoveOrder { Kind = OrderKind.Hold }); } finally { followIssuing = queueIssuing = false; }
+                events.Add($"«{m.P.U.Name}»: цели, за которой шёл следом, больше нет — стоит");
+                return;
+            }
+            o.X = x; o.Y = y; o.Facing = facing;
+            if (m.InMelee) return;   // напали — отвечает, путь не меняет
+            var c = m.Order;
+            if (!force && c != null && c.Kind == OrderKind.Move && JsMath.Hypot(c.X - x, c.Y - y) <= R.Ai.FollowRetargetM) return;
+            if (!force && JsMath.Hypot(m.P.X - x, m.P.Y - y) <= R.Ai.FollowRetargetM && (c == null || m.Done)) return;   // уже на месте
+            followIssuing = queueIssuing = true;
+            try { Order(m, new MoveOrder { X = x, Y = y, Facing = facing, NormCap = o.NormCap }); } finally { followIssuing = queueIssuing = false; }
+        }
+        void FollowStep()
+        {
+            foreach (var m in Movers)
+            {
+                if (m.Follow == null) continue;
+                if (m.Gone || m.Fleeing || !Alive(m)) { m.Follow = null; continue; }
+                FollowUpdate(m, false);
+            }
+        }
         // прежний приказ выполнен — отдать следующий из очереди (раз в касание)
         void QueueStep()
         {
@@ -425,7 +475,8 @@ namespace BattleCore
                 if (m.Gone || !Alive(m)) { m.Queue.Clear(); continue; }
                 if (m.Fleeing || InDuel(m) || m.InMelee) continue;
                 var c = m.Order; bool done;
-                if (c == null || c.Kind == OrderKind.Hold) done = true;
+                if (m.Follow != null) done = false;   // идёт следом — пока цель на поле
+                else if (c == null || c.Kind == OrderKind.Hold) done = true;
                 else if (c.Kind == OrderKind.Attack) { var t = ById(c.TargetId); done = t == null || !OnField(t) || t.Fleeing; }
                 else done = m.Done;
                 if (!done) continue;
@@ -439,6 +490,14 @@ namespace BattleCore
         public void Order(Mover m, MoveOrder o)
         {
             if (!queueIssuing) m.Queue.Clear();   // новый приказ отменяет очередь
+            if (!followIssuing) m.Follow = null;
+            if (o.Kind == OrderKind.Follow)
+            {
+                if (m.Fleeing || InDuel(m)) return;
+                if (!FollowPoint(m, o, out _, out _, out _)) { Order(m, new MoveOrder { Kind = OrderKind.Hold }); return; }
+                m.Follow = o; FollowUpdate(m, true);
+                return;
+            }
             if (m.Fleeing) { if (o.Kind == OrderKind.Rally) m.RallyPending = true; return; }   // бегущий слышит только «сплотить» (Г72)
             if (o.Kind == OrderKind.Rally) return;
             if (InDuel(m)) return;   // Г108: во время поединка отряд стоит, приказов не слушает
@@ -630,7 +689,9 @@ namespace BattleCore
                 }
             foreach (var m in Movers) if (m.Fleeing) EdgeCheck(m, t + dt);
             if (k % contactEvery == 0) HurryCheck();
+            if (k % contactEvery == 0) FollowStep();
             if (k % contactEvery == 0) QueueStep();
+            if (k % contactEvery == 0 && R.Ai.SweepDead) SweepDead();
             if (k % contactEvery == 0) { Contacts(t); Prof.Add(1, ref pb); Envelop(); TryRally(t); foreach (var m in Movers) if (m.Fleeing) OwnFleeCourses(m); }
             Prof.Add(2, ref pb);
             Strike(t, dt);
@@ -1280,8 +1341,22 @@ namespace BattleCore
                 }
             }
         }
+        // Отзыв 0.3.55: отряд без людей оставался «в строю» (Status active, 0 человек): в конце хода стол снимал с него дисциплину,
+        // он «бежал», и от его «бегства» каскадной паникой бежала вся побеждавшая пехота. Нет людей — отряд уничтожен
+        void SweepDead()
+        {
+            foreach (var m in Movers)
+            {
+                var u = m.P.U;
+                if (u.Soldiers > 0 || u.Status == "destroyed") continue;
+                if (u.Status != "active" && u.Status != "fled") continue;
+                u.Status = "destroyed"; u.Soldiers = 0; m.Fleeing = false; m.RallyPending = false; m.Queue.Clear();
+                events.Add($"☠ «{u.Name}» уничтожен");
+            }
+        }
         void EndOfTurnTable(double t)
         {
+            if (R.Ai.SweepDead) SweepDead();
             var units = Movers.Select(m => m.P.U).ToList();
             var acted = units.Select(u => u.Acted).ToList();   // до стола: стол сбрасывает «походил»
             var res = BattleCore.Turn.EndTurn(units, Ctx);
