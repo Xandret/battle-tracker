@@ -229,7 +229,7 @@ namespace Journal.Play
                     Add(pb, "infantry", 102, "Пехота Арнора II", 700, 500, 230, 180, Foe);
                     Add(pb, "militia", 103, "Ополчение Арнора", 900, 700, 230, 180, Foe);
                     Add(pb, "crossbowmen", 104, "Арбалетчики Арнора", 300, 500, 170, 180, Foe);
-                    Add(pb, "knights", 105, "Конница Арнора", 250, 860, 260, 180, Foe);
+                    Add(pb, "knights", 105, "Конница Арнора", 250, 690, 345, 180, Foe);   // западнее леса, перед ополчением: в лесу (750–1000 × 150–400) конница шла втрое медленнее и вступала в бой на 5-м ходу
                     pb.Battle.AssignSide(Foe, AiKind.Flank, roster.Count > 0 ? roster[0].Id : 0);
                     return pb;
                 },

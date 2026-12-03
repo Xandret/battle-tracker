@@ -58,6 +58,22 @@ namespace Journal.Play
                     var p = pc.PreviewOf(m);
                     if (p != null) Plan(m, p, GoldDim, 1.5f, false);
                 }
+            // очередь приказов (Shift + ПКМ): от конца приказа на ход — пунктиром к следующим точкам; кружков у точки — её номер в очереди
+            if (orders)
+                foreach (var m in pc.Battle.Movers)
+                {
+                    if (PlayController.SideOf(m) != pc.ActiveSide || !PlayController.Present(m)) continue;
+                    var q = pc.Session.QueueOf(m); if (q == null || q.Count == 0) continue;
+                    var o0 = pc.Session.OrderOf(m); double px0 = m.P.X, py0 = m.P.Y;
+                    if (o0 != null) QueuePoint(o0, ref px0, ref py0);
+                    for (int k = 0; k < q.Count; k++)
+                    {
+                        double qx = px0, qy = py0; QueuePoint(q[k], ref qx, ref qy);
+                        Line(px0, py0, qx, qy, q[k].Kind == OrderKind.Attack ? Ok : Gold, 2, dashed: true);
+                        for (int c = 0; c <= k; c++) Circle(qx, qy, 4 + 3 * c, Gold, 1.5f, false);
+                        px0 = qx; py0 = qy;
+                    }
+                }
             foreach (var s in pc.Selection)
             {
                 if (!PlayController.Present(s)) continue;
@@ -170,6 +186,11 @@ namespace Journal.Play
         }
 
         // Путь, призрак строя в конце хода, стрелка курса; натиск — цветом пути до цели
+        void QueuePoint(MoveOrder o, ref double x, ref double y)
+        {
+            if (o.Kind == OrderKind.Attack) { var t = pc.Battle.ById(o.TargetId); if (t != null && (pc.ViewSide == 0 || pc.SeenNow(t))) { x = t.P.X; y = t.P.Y; } }
+            else if (o.Kind == OrderKind.Move || o.Kind == OrderKind.Retreat) { x = o.X; y = o.Y; }
+        }
         void Plan(Mover m, OrderPreview p, Color32 col, float px, bool full)
         {
             var route = p.Route;

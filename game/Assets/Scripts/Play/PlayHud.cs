@@ -646,7 +646,7 @@ namespace Journal.Play
                 c.Men.text = $"{u.Soldiers:0}";
                 c.HpFill.style.width = Length.Percent(100 * Mathf.Clamp01(hp));
                 c.HpFill.EnableInClassList("is-low", hp < 0.5f);
-                c.MoFill.style.width = Length.Percent((float)(100 * Mathf.Clamp01((float)(u.Morale / 100))));
+                c.MoFill.style.width = Length.Percent(100 * pc.MoraleBar(m));
                 c.Root.EnableInClassList("is-selected", pc.IsSelected(m));
                 bool present = PlayController.Present(m);
                 c.Root.EnableInClassList("is-out", !present);
@@ -694,9 +694,9 @@ namespace Journal.Play
                 c.Root.RegisterCallback<PointerEnterEvent>(_ => pc.UiHover = mm);
                 c.Root.RegisterCallback<PointerLeaveEvent>(_ => { if (pc.UiHover == mm) pc.UiHover = null; });
                 var cc = c;
-                Hint(c.Root, () => $"{mm.P.U.Name}: {mm.P.U.Soldiers:0} бойцов, БД {mm.P.U.Morale:0} — {Units.MoraleStage(mm.P.U.Morale).Label}{(cc.FlagText != "" ? " · " + cc.FlagText.ToLowerInvariant() : "")}.\nЩелчок — выбрать, Ctrl — добавить к группе, двойной — камера к отряду.");
+                Hint(c.Root, () => $"{mm.P.U.Name}: {mm.P.U.Soldiers:0} бойцов, БД {pc.MoraleText(mm)}{(cc.FlagText != "" ? " · " + cc.FlagText.ToLowerInvariant() : "")}.\nЩелчок — выбрать, Ctrl — добавить к группе, двойной — камера к отряду.");
                 Hint(hp, () => $"Бойцы: {mm.P.U.Soldiers:0} из {(pc.Game.StartMen.TryGetValue(mm, out var s0) ? s0 : mm.P.U.Soldiers):0} в начале битвы");
-                Hint(mo, () => $"Боевой дух: {mm.P.U.Morale:0} — {Units.MoraleStage(mm.P.U.Morale).Label}");
+                Hint(mo, () => $"Боевой дух: {pc.MoraleText(mm)}");
                 Hint(c.Order, () => $"Приказ: {OrderText(pc.Session.OrderOf(mm))}" + (pc.Session.Pending.ContainsKey(mm) ? " (новый, уйдёт по «Ход!»)" : ""));
                 Hint(c.Ai, () => { var t = pc.AiTaskOf(mm); return t == null ? null : $"Поручение ИИ: {pc.AiText(t)}" + (t.Why != "" ? $"\nПоследнее решение: {t.Why}" : "") + "\nПриказ на этот ход от ГМа важнее — ИИ его не тронет."; });
                 cardsRow.Add(c.Root); cards[m] = c;
@@ -724,7 +724,7 @@ namespace Journal.Play
             detailType.text = $"{TypeName(u)} · {pc.Session.Name(PlayController.SideOf(m))}" + (more > 0 ? $" · и ещё {more} в группе" : "");
             double start = pc.Game.StartMen.TryGetValue(m, out var sm) ? sm : u.Soldiers;
             var st = Units.MoraleStage(u.Morale);
-            Rows(("Бойцов", $"{u.Soldiers:0} из {start:0}"), ("Боевой дух", $"{u.Morale:0} — {st.Label}"), ("Дисциплина", $"{u.Discipline:0}"), ("Усталость", $"{u.Fatigue:0}%"),
+            Rows(("Бойцов", $"{u.Soldiers:0} из {start:0}"), ("Боевой дух", pc.MoraleText(m)), ("Дисциплина", $"{u.Discipline:0}"), ("Усталость", $"{u.Fatigue:0}%"),
                  ("Норма хода", $"{BattleMap.UnitSpeed(u, pc.Battle.R):0} м"), ("Местность", TerrainText(m)));
             var o = pc.Session.OrderOf(m);
             var task = pc.ViewSide == 0 || pc.ViewSide == PlayController.SideOf(m) ? pc.AiTaskOf(m) : null;
@@ -947,7 +947,7 @@ namespace Journal.Play
             var u = m.P.U;
             tipName.text = u.Name;
             tipLine1.text = $"{pc.Session.Name(PlayController.SideOf(m))} · {u.Soldiers:0} бойцов";
-            tipLine2.text = m.Fleeing ? "бежит" : $"БД {u.Morale:0} — {Units.MoraleStage(u.Morale).Label}";
+            tipLine2.text = m.Fleeing ? "бежит" : $"БД {pc.MoraleText(m)}";
             var mp = Mouse.current?.position.ReadValue() ?? Vector2.zero;
             var pos = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(mp.x, Screen.height - mp.y));
             // у правого и нижнего края подсказка переворачивается на другую сторону от мыши, а не уходит за экран

@@ -24,7 +24,14 @@ namespace Journal.Play
         public BattleSession Session => Game?.Session;
         public Battle Battle => Game?.Battle;
         public PlayPhase Phase { get; private set; } = PlayPhase.Orders;
-        public int ActiveSide { get; set; } = 1;             // чьи карточки внизу (Г79: обе стороны с одного экрана)
+        // Кампания (отзыв тестера 0.3.51): игрок ведёт одну сторону — вид, выбор и приказы только её; инструменты ГМа скрыты (они при виде ГМа)
+        public int LockSide;
+        int activeSide = 1;
+        public int ActiveSide { get => LockSide > 0 ? LockSide : activeSide; set => activeSide = value; }
+        public bool IsFoe(Mover m) => ViewSide > 0 && SideOf(m) != ViewSide;
+        // боевой дух: своим — число и ступень, врагу — только слово (Battle.MoraleLevel)
+        public string MoraleText(Mover m) => IsFoe(m) ? Battle.MoraleWord(Battle.MoraleLevel(m)) : $"{m.P.U.Morale:0} — {Units.MoraleStage(m.P.U.Morale).Label}";
+        public float MoraleBar(Mover m) => IsFoe(m) ? (3 - Battle.MoraleLevel(m)) / 3f : Mathf.Clamp01((float)(m.P.U.Morale / 100));             // чьи карточки внизу (Г79: обе стороны с одного экрана)
         // выбор: группа отрядов одной стороны; Selected — главный (последний выбранный) — его карточка слева
         public readonly List<Mover> Selection = new List<Mover>();
         public Mover Selected { get; private set; }
@@ -101,7 +108,7 @@ namespace Journal.Play
             Game = lastMake();
             Rerecord();
             Phase = PlayPhase.Orders; Selection.Clear(); Selected = null; Hover = null; ChargeMode = false; Paused = false; Speed = GameSettings.Speed;
-            Summaries.Clear(); current = null; EndedByPlayer = false; BattleViewer.ViewSide = 0; GmLog.Clear(); gmUndo.Clear(); CardsAll = false; GmPlacing = null; turnSnaps.Clear(); MidTurn = false;
+            Summaries.Clear(); current = null; EndedByPlayer = false; LockSide = 0; BattleViewer.ViewSide = 0; GmLog.Clear(); gmUndo.Clear(); CardsAll = false; GmPlacing = null; turnSnaps.Clear(); MidTurn = false;
             AiPicking = null; Reviews.Clear(); Advice.Clear(); adviceNew.Clear(); adviceSeen.Clear(); DragAdvice.Clear();
             AtStart.Clear(); foreach (var m in Game.Battle.Movers) AtStart[m] = (m.P.U.Soldiers, m.P.U.TotKilled, m.P.U.TotWounded);
             ShowTime = TurnStartTime = 0; stepInTurn = 0;
@@ -167,10 +174,11 @@ namespace Journal.Play
         public int ViewSide
         {
             get => BattleViewer.ViewSide;
-            set { BattleViewer.ViewSide = value; if (value > 0 && ActiveSide != value) { ActiveSide = value; Select(null); } Changed?.Invoke(); }
+            set { if (LockSide > 0) value = LockSide; BattleViewer.ViewSide = value; if (value > 0 && ActiveSide != value) { ActiveSide = value; Select(null); } Changed?.Invoke(); }
         }
         public void CycleView()
         {
+            if (LockSide > 0) { Say("В кампании смотришь глазами своего войска"); return; }
             var order = new List<int> { 0 }; order.AddRange(Session.Sides);
             int i = order.IndexOf(ViewSide); ViewSide = order[(i + 1) % order.Count];
             Say(ViewSide == 0 ? "Вид: ГМ — видно всё" : $"Вид: {Session.Name(ViewSide)} — чужие, только кого видит");
@@ -1030,7 +1038,7 @@ namespace Journal.Play
             else if (Phase == PlayPhase.Orders) { DrainPreviews(); FlushAdvice(); }
             HandleInput();
             if (viewer != null && !ViewerHeld) viewer.T = ShowTime;
-            FightCam();
+            // прыжок камеры к схватке в начале показа убран (Алекс 03.12.2026, отзыв тестера): камера там, где её оставили
         }
         // В21 (Алекс 01.12.2026: «приближай камеру к схватке при показе хода»): как только в показе хода появилась рукопашная — камера
         // один раз за показ встаёт к ней вплотную; дальше игрок водит её сам. Показ кончился (или пауза на приказы) — вид возвращается,
@@ -1149,6 +1157,7 @@ namespace Journal.Play
         }
         void AfterSelect()
         {
+            if (LockSide > 0) Selection.RemoveAll(m => SideOf(m) != LockSide);   // чужие отряды в кампании не выбираются
             Selected = Selection.Count > 0 ? Selection[Selection.Count - 1] : null;
             if (Selected != null) ActiveSide = SideOf(Selected);
             ChargeMode = false;
@@ -1291,7 +1300,7 @@ namespace Journal.Play
                     if (kb.gKey.wasPressedThisFrame) ToggleDuel();   // П — поединок (нельзя — скажет почему)
                     if (Deploying && !Dragging && DeployUnit == null) { if (kb.qKey.wasPressedThisFrame) DeployTurn(-15); if (kb.eKey.wasPressedThisFrame) DeployTurn(15); }
                 }
-                if (kb.tabKey.wasPressedThisFrame) { ActiveSide = Session.Sides.SkipWhile(s => s != ActiveSide).Skip(1).DefaultIfEmpty(Session.Sides.First()).First(); Select(null); if (ViewSide > 0) ViewSide = ActiveSide; }
+                if (kb.tabKey.wasPressedThisFrame && LockSide == 0) { ActiveSide = Session.Sides.SkipWhile(s => s != ActiveSide).Skip(1).DefaultIfEmpty(Session.Sides.First()).First(); Select(null); if (ViewSide > 0) ViewSide = ActiveSide; }
                 if (kb.vKey.wasPressedThisFrame) CycleView();   // М — чьими глазами
                 if (kb.digit1Key.wasPressedThisFrame) Speed = 1;
                 if (kb.digit2Key.wasPressedThisFrame) Speed = 2;
@@ -1397,8 +1406,19 @@ namespace Journal.Play
                 var orders = DragOrders.ToList();
                 CancelDrag();
                 if (Deploying) DeployTo(orders);
+                else if (kb != null && (kb.leftShiftKey.isPressed || kb.rightShiftKey.isPressed)) foreach (var kv in orders) OrderNext(kv.Key, kv.Value);
                 else foreach (var kv in orders) Order(kv.Key, kv.Value);
             }
+        }
+        // приказ «следом» (Shift + ПКМ): встаёт в очередь за приказом на этот ход, не больше Ai.OrderQueueMax; обычный приказ очередь сбрасывает
+        public bool OrderNext(Mover m, MoveOrder o)
+        {
+            if (Phase != PlayPhase.Orders) { Say("Приказы — между ходами"); return false; }
+            string why = Session.QueueOrder(m, o);
+            if (why != null) { Say(Selection.Count > 1 ? $"«{m.P.U.Name}»: {why}" : why); return false; }
+            Say($"«{m.P.U.Name}»: следом — приказ {Session.QueueOf(m).Count} в очереди");
+            Changed?.Invoke();
+            return true;
         }
         public double DragTurn { get; private set; }   // доворот курса приказа клавишами Q/E, °
         void CancelDrag() { Dragging = false; DragPreview = null; DragOrder = null; DragOrders.Clear(); DragPreviews.Clear(); DragAdvice.Clear(); adviseAt = 0; }

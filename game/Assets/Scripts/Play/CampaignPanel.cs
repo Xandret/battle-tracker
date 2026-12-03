@@ -106,7 +106,7 @@ namespace Journal.Play
         {
             Hide(); shownFor = null;
             pc.NewBattle(Campaign.MakeBattle);
-            pc.ViewSide = Campaign.Side;   // туман: видишь то, что видят твои
+            pc.LockSide = Campaign.Side; pc.ViewSide = Campaign.Side;   // туман: видишь то, что видят твои
             RefreshGoals();
         }
 
