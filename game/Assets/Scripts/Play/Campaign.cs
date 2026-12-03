@@ -217,14 +217,14 @@ namespace Journal.Play
             new Mission
             {
                 Name = "Волчий холм", MaxTurns = 6,
-                Brief = "Враг идёт на холм большим числом и с конницей. Удержи вершину шесть ходов: к концу шестого хода на холме должен стоять твой отряд, а врага на вершине быть не должно.",
+                Brief = "Враг идёт на холм большим числом и с конницей. Удержи вершину шесть ходов: к концу шестого хода на вершине должен стоять твой отряд, который не бежит.",
                 Make = roster =>
                 {
                     var map = Terrain.Create(1000, 800, Terrain.Id("field"));
                     Terrain.PaintDisc(map, "z", (int)(HillX / 5), (int)(HillY / 5), (int)(HillR / 5), 1); Terrain.PaintDisc(map, "z", (int)(HillX / 5), (int)(HillY / 5), (int)(HillR / 10), 2);
                     Terrain.PaintRect(map, "t", 150, 30, 200, 80, Terrain.Id("forest"));
                     var pb = NewBattle("Волчий холм", "Холм в два уровня посреди поля; враг наступает с севера.", map, "Войско Пикшарпа", 3102);
-                    Place(pb, roster, HillX, HillY + 40);
+                    Place(pb, roster, HillX, HillY + 15);
                     Add(pb, "infantry", 101, "Пехота Арнора", 700, 300, 230, 180, Foe);
                     Add(pb, "infantry", 102, "Пехота Арнора II", 700, 500, 230, 180, Foe);
                     Add(pb, "militia", 103, "Ополчение Арнора", 900, 700, 230, 180, Foe);
@@ -239,7 +239,9 @@ namespace Journal.Play
                     {
                         if (c.Won) return 1;
                         if (!c.Final) return c.Mine.Any(GoalCtx.Fights) ? 0 : -1;
-                        return c.Mine.Any(m => GoalCtx.Fights(m) && GoalCtx.Near(m, HillX, HillY, HillR)) && !c.Foes.Any(m => GoalCtx.Fights(m) && GoalCtx.Near(m, HillX, HillY, HillR / 2)) ? 1 : -1;
+                        // вершина удержана: на ней (0,7 радиуса холма) стоит твой отряд и не бежит. Врага рядом не считаем: линия боя проходит
+                        // по самой вершине, и прежнее «врага на вершине нет» не выполнялось, даже когда строй устоял (прогон ботом 03.12.2026). Черновик
+                        return c.Mine.Any(m => GoalCtx.Fights(m) && GoalCtx.Near(m, HillX, HillY, HillR * 0.7)) ? 1 : -1;
                     }),
                     Extra("Ни один твой отряд не бежал", c => c.Mine.Any(m => m.Fleeing || m.Gone || m.P.U.Status == "fled") ? -1 : c.Final ? 1 : 0),
                     Extra("Вражеская конница разбита: бежит или уничтожена", c => c.Foes.Where(m => m.P.U.Type == "cavalry").All(m => !GoalCtx.Fights(m)) ? 1 : c.Final ? -1 : 0),
