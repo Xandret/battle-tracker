@@ -18,7 +18,7 @@ namespace BattleCore
         bool MenMode => R.Move.MenBodies;
         // Счёт ударов с начала боя: замахов, попаданий (ударенный пал), принятых на щит; павших в раскладке без удара
         // (ударов не хватило)
-        public sealed class MenMeleeStats { public int Swings, Hits, Parries, Fallback; }
+        public sealed class MenMeleeStats { public int Swings, Hits, Parries, Fallback, ShieldKnocks, ShieldOpenHits, TipBeats; }   // ShieldKnocks — сбито щитов, ShieldOpenHits — ударов в окно сбитого щита (Д8)
         public MenMeleeStats MenMelee = new MenMeleeStats();
         // кто кого бьёт — заново на каждом касании; бьют только отряды в строю
         readonly List<(Mover am, Man a, Mover dm)> strikers = new List<(Mover am, Man a, Mover dm)>();
@@ -402,6 +402,7 @@ namespace BattleCore
                 // копья конницы: отряд вне схватки LanceBackSec — копья снова при всадниках
                 if (m.InMelee) m.OutOfMeleeSince = double.NaN; else if (double.IsNaN(m.OutOfMeleeSince)) m.OutOfMeleeSince = t;
                 bool lanceBack = cavM && !m.InMelee && t - m.OutOfMeleeSince >= MR.LanceBackSec;
+                bool shooterM = MR.SideArm && Soldiers.IsShooter(m.P.U);
                 bool bowBack = !m.InMelee && t - m.OutOfMeleeSince >= MR.BowBackSec;   // стрелок снова берёт лук
                 foreach (var x in m.Men)
                 {
@@ -410,6 +411,9 @@ namespace BattleCore
                     if (x.Doomed) n++;
                     if (lanceBack && !double.IsNaN(x.LanceLostAt)) { x.LanceLostAt = double.NaN; x.SwordAt = double.NaN; }
                     if (bowBack && !double.IsNaN(x.SideArmAt)) x.SideArmAt = double.NaN;
+                    // стрелок берёт клинок, как только у него появился противник или на него пошёл удар (кадр Графики 0.3.52: под ударами стояли с луками)
+                    if (shooterM && double.IsNaN(x.SideArmAt) && x.DownLeft <= 0 && (x.Foe != null && x.Foe.Alive || !double.IsNaN(x.InT1) && x.InFrom != null && x.InFrom.Alive && t < x.InTh))
+                        x.SideArmAt = t + MR.DrawSideArmSec * (0.7 + 0.6 * MoveSim.Hash01(m.P.U.Id, x.Id, 64));
                     // копьё пехоты: опущено на того, с кем бьётся (или на цель своего удара); у задних шеренг и вне боя — вертикально
                     var aim = x.Foe != null && x.Foe.Alive ? x.Foe : !double.IsNaN(x.StT0) && t < x.StT2 && x.StTarget != null && x.StTarget.Alive ? x.StTarget : null;
                     x.SpearLow = !cavM && aim != null && x.Row < lowRanks && x.DownLeft <= 0 && !m.Fleeing; x.SpearAt = x.SpearLow ? aim : null;
@@ -450,9 +454,32 @@ namespace BattleCore
                     if (Owed(tm) >= 1) { Fell(tm, d, at, ux, uy, a.StZone); tm.StruckDown++; MenMelee.Hits++; }
                     else { a.StOut = 2; d.ParryAt = at; MenMelee.Parries++; if (d.InFrom == a) d.InOut = 2; }   // долг стола тем временем отдан другими
                 }
-                else if (a.StOut == 5) { d.Hurt = true; d.HurtZone = a.StZone; d.HurtSide = a.StSide; d.HurtAt = at; }
+                else if (a.StOut == 5)
+                {
+                    d.Hurt = true; d.HurtZone = a.StZone; d.HurtSide = a.StSide; d.HurtAt = at;
+                    if (MR.HurtFollowUp)   // Д7: добивает сразу
+                    {
+                        a.StTh = Math.Min(a.StTh, at + MR.HurtFollowHoldSec); a.StT2 = a.StTh + MR.RecoverSec * 0.5; a.NextSwing = a.StT2;
+                        if (!double.IsNaN(a.SwordAt)) a.NextSwing = Math.Max(a.NextSwing, a.SwordAt);   // всадник ещё достаёт меч
+                        if (d.InFrom == a) d.InTh = a.StTh;
+                    }
+                }
                 else
                 {
+                    // Д8: щит сбит — этот удар им не принять; иначе сильный удар сам сбивает щит
+                    if (a.StOut == 2 && MR.ShieldKnock)
+                    {
+                        if (!double.IsNaN(d.ShieldOpenUntil) && at < d.ShieldOpenUntil)
+                        {
+                            double hq = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 61);
+                            double arm = MR.ZoneArmor ? Math.Min(1, Soldiers.ZoneArmor(tm.P.U, a.StZone, R) * MR.ArmorHitK) : 0.5;
+                            a.StOut = (byte)(hq < MR.NoShieldToWeapon ? 3 : (hq - MR.NoShieldToWeapon) / Math.Max(1e-9, 1 - MR.NoShieldToWeapon) < arm ? 4 : 1);
+                            if (d.InFrom == a) d.InOut = a.StOut;
+                            MenMelee.ShieldOpenHits++;
+                        }
+                        else if (MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 62) < MR.ShieldKnockShare * (a.StKind == 2 ? MR.ShieldKnockOverK : 1))
+                        { d.ShieldOpenAt = at; d.ShieldOpenUntil = at + MR.ShieldOpenSec; MenMelee.ShieldKnocks++; }
+                    }
                     if (a.StOut == 2 || a.StOut == 3) { d.ParryAt = at; MenMelee.Parries++; }
                     if (a.StOut == 3) { a.LockUntil = a.StTh; d.LockUntil = a.StTh; }
                 }
@@ -464,14 +491,17 @@ namespace BattleCore
                 var d = a.Foe;
                 if (d == null || !a.Alive || !d.Alive || !Alive(am) || dm.Gone || a.DownLeft > 0) continue;
                 if (!double.IsNaN(a.StT0) && t < a.StT2) continue;   // свой удар ещё идёт
+                if (MR.HurtNoSwing && a.Hurt) continue;   // Д7: раненый новых ударов не начинает
                 if (double.IsNaN(a.NextSwing) || a.NextSwing < t - MR.SwingSec) a.NextSwing = t + MR.SwingSec * 0.5 * MoveSim.Hash01(am.P.U.Id, a.Id, 18);
                 // стрелок в рукопашной: сперва убирает лук и достаёт клинок
                 if (MR.SideArm && double.IsNaN(a.SideArmAt) && Soldiers.IsShooter(am.P.U)) { a.SideArmAt = t + MR.DrawSideArmSec; a.NextSwing = Math.Max(a.NextSwing, a.SideArmAt); }
+                if (MR.SideArm && !double.IsNaN(a.SideArmAt) && a.NextSwing < a.SideArmAt) a.NextSwing = a.SideArmAt;   // клинок ещё не в руке
                 if (a.NextSwing >= t + dt) continue;
                 double h1 = MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 21);
                 // очередь в паре: противник замахнулся на меня или держит оружие на мне — жду конца удержания; сцепка — жду её конца
                 if (!double.IsNaN(d.StT0) && d.StTarget == a && t < d.StTh) { a.NextSwing = d.StTh + 0.05 + 0.2 * h1; continue; }
                 if (!double.IsNaN(a.LockUntil) && t < a.LockUntil) { a.NextSwing = a.LockUntil + 0.05 + 0.2 * h1; continue; }
+                if (MR.TipBeat && !double.IsNaN(a.TipBeatenUntil) && t < a.TipBeatenUntil) { a.NextSwing = a.TipBeatenUntil + 0.05 * h1; continue; }   // остриё отбито — возвращает
                 // Д10: противник сейчас дальше, чем достанет оружие с шагом (отошёл после своего удара), — замах не начинается
                 {
                     var dmv0 = MoverOfMan(d, dm);
@@ -491,6 +521,15 @@ namespace BattleCore
                     a.StStep = MR.StepInM + more;
                     a.StStepSec = Math.Min(MR.WindupSec, Math.Max(MR.StepInSec, a.StStep / Math.Max(0.1, MR.StepInMaxMps)));
                     a.StBackSec = Math.Max(MR.StepBackSec, a.StStep / Math.Max(0.1, MR.StepBackMps));
+                    // отбив наконечника: с коротким оружием против длинного — сперва остриё в сторону, отбитый нового укола не начинает
+                    if (MR.TipBeat && MR.PairByWeapon && dmv != null && dmv.PairGap > am.PairGap + 0.3 && !BattleMap.IsHorse(am.P.U) && !am.ChargeReady && !dmv.ChargeReady
+                        && d.DownLeft <= 0 && (double.IsNaN(d.StT0) || t0 >= d.StT2 || d.StDone)
+                        && MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 63) < MR.TipBeatShare)
+                    {
+                        a.BeatAt = t0; a.BeatTarget = d; d.TipBeatenAt = t0; d.TipBeatenUntil = t0 + MR.TipBeatHoldSec;
+                        if (double.IsNaN(d.NextSwing) || d.NextSwing < d.TipBeatenUntil) d.NextSwing = d.TipBeatenUntil;
+                        MenMelee.TipBeats++;
+                    }
                 }
                 a.StTh = a.StT1 + MR.HoldMinSec + (MR.HoldMaxSec - MR.HoldMinSec) * MoveSim.Hash01(am.P.U.Id, a.Id * 97 + a.SwingN, 22);
                 a.StT2 = a.StTh + MR.RecoverSec;

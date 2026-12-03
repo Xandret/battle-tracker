@@ -434,6 +434,22 @@ namespace BattleCore
             // (Death.HorseDown, Part «horse»). Пал всадник — конь без всадника (Battle.LooseHorses) уходит прочь от ближайшего врага
             // рысью LooseHorseMps и через LooseHorseSec исчезает: в бою не участвует, никого не толкает, мишенью не служит
             public bool HorseRider = true; public double HorseHitShare = 0.3, HorseBodyArmor = 0.4, LooseHorseMps = 6, LooseHorseAccel = 3, LooseHorseSec = 10;
+            // Г138, Д8 — сбитый щит (ShieldKnock; Алекс 03.12.2026: «бери сбитый щит»): удар, принятый на щит, с долей ShieldKnockShare
+            // (удар сверху — × ShieldKnockOverK) сбивает щит в сторону: ShieldOpenSec боец открыт (Man.ShieldOpenAt … ShieldOpenUntil).
+            // Удар без потерь, что касается его в это окно, щитом не принять: исход «на щит» в момент касания меняется на «отбит
+            // оружием» (доля NoShieldToWeapon), «на доспех» (по доспеху зоны) или «мимо»; стрела в это окно — «на доспех».
+            // На потери не влияет — их даёт стол
+            public bool ShieldKnock = true; public double ShieldKnockShare = 0.25, ShieldKnockOverK = 2, ShieldOpenSec = 0.3;
+            // Г138 — отбив наконечника (TipBeat; Алекс 03.12.2026: «бери отбив наконечника пики»): пеший с коротким оружием, начиная
+            // удар по противнику с длинным (пика, копьё: его дистанция больше на 0,3 м и больше), с долей TipBeatShare сперва отбивает
+            // его наконечник в сторону — взмах TipBeatSec в начале замаха (Man.BeatAt, BeatTarget), потом шаг внутрь и удар. Отбитый
+            // (Man.TipBeatenAt … TipBeatenUntil, TipBeatHoldSec) нового укола не начинает, пока не вернёт остриё. На потери не влияет
+            // Г138, Д7 — «ранен, в строю» (Алекс 03.12.2026: «делай пока как думаешь лучше»): отдельного исхода с новой формулой нет —
+            // это прежний «сперва ранен» (WoundFirstShare; один долг стола на оба удара), доведённый до образца: ранивший добивает
+            // сразу (HurtFollowUp: оружие на цели не дольше HurtFollowHoldSec, возврат вдвое короче, следующий замах — без паузы:
+            // второй удар через 0,7–0,9 с), а раненый новых ударов не начинает (HurtNoSwing). На потери не влияет
+            public bool HurtFollowUp = true, HurtNoSwing = true; public double HurtFollowHoldSec = 0.12;
+            public bool TipBeat = true; public double TipBeatShare = 0.6, TipBeatSec = 0.18, TipBeatHoldSec = 0.8;
             public bool PairByWeapon = true; public double WeaponLenFoot = 0.9, WeaponLenPike = 4.2, WeaponLenHorse = 0.9, PairGapLenK = 0.7, StepInMaxMps = 4, StepBackMps = 2.5;
             public double PairReachM = 1.4;   // достаёт с шагом в удар: зазор PairGapM + шаг StepInM (вместо ReachM)
             public double PairGapM = 0.9, StepInM = 0.4, StepInSec = 0.25, StepBackSec = 0.75;   // прежние выпады по синусоиде (Г78, LungeAmpM) в парах выключены

@@ -54,6 +54,9 @@ namespace BattleCore
         public Man StTarget; public double StT0 = double.NaN, StT1, StTh, StT2; public byte StKind, StSide, StZone, StOut; public bool StDone;
         // входящий удар (тот же, что у бьющего): кто, касание, конец удержания, исход, сторона, вид, зона — защитнику вынести щит или оружие
         public Man InFrom; public double InT1 = double.NaN, InTh; public byte InOut, InSide, InKind, InZone;
+        public double ShieldOpenAt = double.NaN, ShieldOpenUntil = double.NaN;   // Г138 (Д8): щит сбит ударом — с какого времени и до какого боец открыт
+        // Г138, отбив наконечника: BeatAt — когда боец отбил остриё противника BeatTarget (NaN — не было); у отбитого — TipBeatenAt … TipBeatenUntil
+        public double BeatAt = double.NaN; public Man BeatTarget; public double TipBeatenAt = double.NaN, TipBeatenUntil = double.NaN;
         public double LockUntil = double.NaN;   // сцепка после «отбит оружием»: до этого времени оба не бьют
         public bool Doomed;                     // за бойцом закреплён исход «пал» (долг стола) — другим его не «убивать»
         // Г138 (Г145): копьё пехоты и пика — опущено на противника SpearAt (у передних шеренг, что бьются) или стоит вертикально.
