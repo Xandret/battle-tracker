@@ -67,6 +67,21 @@ namespace BattleCore
         // Поручение стороне целиком: «держать» — все где стоят; «наступать» — все на цель или в точку; «прикрыть» без цели — рубящие
         // прикрывают ближайших своих стрелков, стрелки держат позицию; «фланговый манёвр» — конница заходит с фланга, остальные
         // наступают на ту же цель. Возвращает, скольким отрядам дано поручение
+        // Отзыв 0.3.55 («Волчий холм»): поручение стороне «на цель» вело все отряды на один отряд врага — пехота первый ход шла
+        // наискосок через всё поле к крайнему слева, арбалетчики два хода подходили к нему на выстрел, хотя враг стоял напротив.
+        // Теперь (Ai.SideSpread) каждый берёт того врага, до которого ему ближе по времени (путь и доворот); названная цель —
+        // коннице в обход и тем, кому она и есть ближайшая. Поручение одному отряду (Assign) — как было
+        int Spread(Mover m, int targetId)
+        {
+            if (!R.Ai.SideSpread || targetId == 0) return targetId;
+            int f = FactionOf(m); Mover best = null; double bt = double.MaxValue;
+            foreach (var e in Movers)
+            {
+                if (e == m || !OnField(e) || e.Fleeing || !Enemies(m.P.U, e.P.U) || !Sees(f, e)) continue;
+                double s = ReachSec(m, e); if (s < bt) { bt = s; best = e; }
+            }
+            return best != null ? best.P.U.Id : targetId;
+        }
         public int AssignSide(int faction, AiKind kind, int targetId = 0, double x = double.NaN, double y = double.NaN)
         {
             int n = 0;
@@ -77,7 +92,7 @@ namespace BattleCore
                 switch (kind)
                 {
                     case AiKind.Hold: t = Assign(m, AiKind.Hold); break;
-                    case AiKind.Advance: t = Assign(m, AiKind.Advance, targetId, x, y); break;
+                    case AiKind.Advance: t = Assign(m, AiKind.Advance, Spread(m, targetId), x, y); break;
                     case AiKind.Cover:
                         if (targetId != 0) t = Assign(m, AiKind.Cover, targetId);
                         else if (Shooter(m)) t = Assign(m, AiKind.Hold);
@@ -88,7 +103,7 @@ namespace BattleCore
                         }
                         break;
                     case AiKind.Flank:
-                        t = Units.IsCav(m.P.U) && !Shooter(m) ? Assign(m, AiKind.Flank, targetId) : Assign(m, AiKind.Advance, targetId, x, y);
+                        t = Units.IsCav(m.P.U) && !Shooter(m) ? Assign(m, AiKind.Flank, targetId) : Assign(m, AiKind.Advance, Spread(m, targetId), x, y);
                         break;
                 }
                 if (t != null) n++;
@@ -270,7 +285,17 @@ namespace BattleCore
         {
             var A = R.Ai; int f = FactionOf(m);
             var target = ById(t.TargetId);
-            if (target == null || !OnField(target)) return Ensure(m, new MoveOrder { Kind = OrderKind.Hold }) ? "цели больше нет — стоит" : null;
+            if (target == null || !OnField(target) || R.Ai.FlankRetarget && target.Fleeing)
+            {
+                // отзыв 0.3.55: цель обхода разбита или бежит — обходить ближайшего по времени врага, а не стоять до конца боя
+                Mover next = null; double bs = double.MaxValue;
+                if (R.Ai.FlankRetarget)
+                    foreach (var e in Foes(m)) { if (e == target || e.Fleeing) continue; double s = ReachSec(m, e); if (s < bs) { bs = s; next = e; } }
+                if (next == null) return Ensure(m, new MoveOrder { Kind = OrderKind.Hold }) ? "цели больше нет — стоит" : null;
+                t.TargetId = next.P.U.Id; t.Side = 0; t.LineEnd = true; t.Engaging = false;   // LineEnd: цель уже выбрана ближайшая — к краю строя второй раз не переводим
+                string was2 = DoFlank(m, t);
+                return was2 == null ? null : $"прежней цели нет — {was2}";
+            }
             string name = target.P.U.Name;
             bool cav = Units.IsCav(m.P.U) && !Shooter(m);
             // Алекс 13.10.2026: в рубке с другим врагом или враг вплотную (BlockerM) — сперва он: из схватки к дальней цели не уезжает
@@ -311,7 +336,7 @@ namespace BattleCore
             bool Busy(int side)
             {
                 var p = PointOn(side);
-                return Foes(m).Any(e => e != target && JsMath.Hypot(e.P.X - p.x, e.P.Y - p.y) <= e.P.Fp.Front / 2 + m.P.Fp.Front / 2);
+                return Foes(m).Any(e => e != target && !(R.Ai.FlankRetarget && e.Fleeing) && JsMath.Hypot(e.P.X - p.x, e.P.Y - p.y) <= e.P.Fp.Front / 2 + m.P.Fp.Front / 2);   // бегущий фланга не прикрывает
             }
             if (t.Side == 0)
             {
@@ -321,27 +346,30 @@ namespace BattleCore
                 // строя со своей стороны, если до него ближе
                 if (A.FlankLineEnd && !t.LineEnd && Busy(nearSide))
                 {
-                    Mover end = target;
-                    for (int q = 0; q < 8; q++)
+                    // край строя — идём вдоль строя в одну сторону (ближнюю к отряду), пока фланг очередного прикрыт следующим; точка
+                    // захода — в осях цели: строй стоит одной линией. Отзыв 0.3.55: сторона пересчитывалась у каждого отряда, и конница,
+                    // стоявшая напротив крайнего отряда, получала целью его соседа из середины строя
+                    Mover end = target; var seenEnd = new HashSet<Mover> { target }; double endX = 0, endY = 0;
+                    for (int q = 0; q < 12; q++)
                     {
-                        end.P.ToLocal(m.P.X, m.P.Y, out var ex, out _);
-                        int es = ex < 0 ? -1 : 1; double de = end.P.Fp.Front / 2 + (cav ? A.ChargeFromM : A.FlankGapM) + m.P.Fp.Depth / 2;
-                        end.P.ToWorld(es * de, 0, out var qx, out var qy);
+                        target.P.ToLocal(end.P.X, end.P.Y, out var elx, out var ely);
+                        double de = end.P.Fp.Front / 2 + (cav ? A.ChargeFromM : A.FlankGapM) + m.P.Fp.Depth / 2;
+                        target.P.ToWorld(elx + nearSide * de, ely, out endX, out endY);
                         Mover cover = null; double cd = double.MaxValue;
                         foreach (var e in Foes(m))
                         {
-                            if (e == end || e == target) continue;
-                            double dd = JsMath.Hypot(e.P.X - qx, e.P.Y - qy);
-                            if (dd <= e.P.Fp.Front / 2 + m.P.Fp.Front / 2 && dd < cd && JsMath.Hypot(e.P.X - m.P.X, e.P.Y - m.P.Y) < JsMath.Hypot(end.P.X - m.P.X, end.P.Y - m.P.Y) + e.P.Fp.Front) { cd = dd; cover = e; }
+                            if (seenEnd.Contains(e) || e.Fleeing) continue;
+                            double dd = JsMath.Hypot(e.P.X - endX, e.P.Y - endY);
+                            if (dd <= e.P.Fp.Front / 2 + m.P.Fp.Front / 2 && dd < cd) { cd = dd; cover = e; }
                         }
                         if (cover == null) break;
-                        end = cover;
+                        end = cover; seenEnd.Add(cover);
                     }
                     if (end != target)
                     {
                         var far = PointOn(-nearSide);
                         double dFar = Busy(-nearSide) ? double.MaxValue : JsMath.Hypot(far.x - m.P.X, far.y - m.P.Y);
-                        if (JsMath.Hypot(end.P.X - m.P.X, end.P.Y - m.P.Y) < dFar)
+                        if (JsMath.Hypot(Clamp(endX, Geo.W) - m.P.X, Clamp(endY, Geo.H) - m.P.Y) < dFar)
                         {
                             t.TargetId = end.P.U.Id; t.LineEnd = true;
                             string was = DoFlank(m, t);
@@ -353,6 +381,13 @@ namespace BattleCore
             }
             var pt = PointOn(t.Side);
             var mv = new MoveOrder { X = pt.x, Y = pt.y, Facing = pt.face };
+            // отзыв 0.3.55: конница шла к точке захода по прямой — мимо самого фронта цели — и ввязывалась в лобовой бой.
+            // Стоит перед фронтом цели — сперва вбок на линию захода (на своей глубине), потом к точке
+            if (A.FlankVia && ly < -target.P.Fp.Depth / 2 && -ly < A.FlankViaNearM && Math.Abs(lx) < d - A.HoldOffM)
+            {
+                target.P.ToWorld(t.Side * d, Math.Min(ly, -target.P.Fp.Depth / 2 - A.FlankViaAheadM), out var vx0, out var vy0);
+                mv.ViaX = Clamp(vx0, Geo.W); mv.ViaY = Clamp(vy0, Geo.H);
+            }
             var pv = Preview(m, mv);
             if (pv.Note == "пути нет")
             {

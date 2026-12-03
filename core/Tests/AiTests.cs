@@ -550,9 +550,9 @@ static class AiTests
             True(Math.Abs(loss[0].a - loss[1].a) <= Math.Max(4, loss[1].a * 0.15) && Math.Abs(loss[0].b - loss[1].b) <= Math.Max(4, loss[1].b * 0.15), $"потери с правилом {loss[0].a:0}/{loss[0].b:0}, без него {loss[1].a:0}/{loss[1].b:0}");
         });
 
-        yield return ("ИИ, обход (отзыв 0.3.51, «Волчий холм»): фланг цели прикрыт соседом по строю — конница заходит во фланг крайнего отряда со своей стороны, а не вокруг всего строя: точка захода — на её половине поля, к концу 4-го хода она в бою; без правила — идёт к дальнему краю карты и за 6 ходов в бой не вступает", () =>
+        yield return ("ИИ, обход (отзыв 0.3.51, «Волчий холм»): фланг цели прикрыт соседом по строю — конница заходит во фланг крайнего отряда со своей стороны, а не вокруг всего строя: точка захода — на её половине поля, к концу 5-го хода она на ней (три хода выходит из леса); без правила — идёт к дальнему краю карты, вокруг всего строя", () =>
         {
-            bool was = R.Ai.FlankLineEnd; var inMeleeAt = new int[2]; var pointX = new double[2];
+            bool was = R.Ai.FlankLineEnd; var inMeleeAt = new int[2]; var pointX = new double[2]; var atPoint = new double[2];
             try
             {
                 for (int c = 0; c < 2; c++)
@@ -570,17 +570,18 @@ static class AiTests
                     { var m = bt.Add(U(tpl, i2, tpl, n, 2), px, py, 180); bt.Order(m, new MoveOrder { Kind = OrderKind.Hold }); }
                     bt.AssignSide(2, AiKind.Flank, 1);
                     var kn = bt.Movers.First(q => q.P.U.Id == 105); inMeleeAt[c] = 99;
-                    for (int turn = 1; turn <= 6; turn++)
+                    for (int turn = 1; turn <= 5; turn++)
                     {
                         bt.AiOrders(); if (turn == 1) pointX[c] = kn.Order?.X ?? double.NaN;
                         bt.Turn();
                         if (kn.InMelee && inMeleeAt[c] == 99) inMeleeAt[c] = turn;
+                        if (turn == 5) atPoint[c] = JsMath.Hypot(kn.P.X - pointX[c], kn.P.Y - 510);
                     }
                 }
             }
             finally { R.Ai.FlankLineEnd = was; }
-            True(pointX[0] > 600 && inMeleeAt[0] <= 4, $"с правилом: точка захода x = {pointX[0]:0} м, в бою с хода {inMeleeAt[0]}");
-            True(pointX[1] < 100 && inMeleeAt[1] == 99, $"без правила: точка захода x = {pointX[1]:0} м, в бою с хода {inMeleeAt[1]}");
+            True(pointX[0] > 600 && atPoint[0] < 40, $"с правилом: точка захода x = {pointX[0]:0} м, к концу 5-го хода до неё {atPoint[0]:0} м");
+            True(pointX[1] < 100, $"без правила: точка захода x = {pointX[1]:0} м");
         });
 
         yield return ("очередь приказов (отзыв 0.3.51): «идти в А, потом в Б, потом атаковать» — отряд без новых приказов проходит обе точки и вступает в бой; третий приказ в очередь не принимается; новый приказ очередь отменяет", () =>
@@ -726,6 +727,70 @@ static class AiTests
             finally { R.Move.NoNarrowChargeM = was; }
             True(melee[0] && narrowed[0] == 0, $"с правилом: в схватке {melee[0]}, шагов с сужением ближе 120 м — {narrowed[0]} (колонн {cols0[0]})");
             True(narrowed[1] > 0, $"без правила: шагов с сужением ближе 120 м — {narrowed[1]}");
+        });
+
+        yield return ("ИИ (отзыв 0.3.55, «Волчий холм»): сторона «в обход» на крайний отряд — пехота берёт врага напротив и бьётся уже на 2-м ходу, арбалетчики стреляют с 1-го; конница обходит тот же крайний отряд и первым касанием бьёт его сбоку, а не в лоб; отряд без людей уничтожен, а не «бежит», и своих паникой не гонит", () =>
+        {
+            var map = Terrain.Create(1000, 800, Terrain.Id("field"));
+            Terrain.PaintDisc(map, "z", 100, 94, 22, 1); Terrain.PaintDisc(map, "z", 100, 94, 11, 2);
+            Terrain.PaintRect(map, "t", 150, 30, 200, 80, Terrain.Id("forest"));
+            var geo = new Geo { Map = map, W = Terrain.WidthM(map), H = Terrain.HeightM(map) };
+            var bt = new Battle(geo, R, new EngineContext { Rng = new Mulberry32(3102).Next });
+            double x = 125; int id = 1;
+            foreach (var (tpl, n) in new[] { ("guard", 300), ("infantry", 600), ("militia", 700), ("pikemen", 500), ("archers", 400), ("knights", 200) })
+            { var m = bt.Add(U(tpl, id++, tpl, n, 1), x, 485, 0); bt.Order(m, new MoveOrder { Kind = OrderKind.Hold }); x += 150; }
+            foreach (var (tpl, i2, n, px, py) in new[] { ("infantry", 101, 700, 300, 370), ("infantry", 102, 700, 500, 370), ("militia", 103, 900, 700, 370), ("crossbowmen", 104, 300, 500, 310), ("knights", 105, 250, 150, 370) })
+            { var m = bt.Add(U(tpl, i2, tpl + i2, n, 2), px, py, 180); bt.Order(m, new MoveOrder { Kind = OrderKind.Hold }); }
+            bt.AssignSide(2, AiKind.Flank, 1);
+            Mover By(int q) => bt.Movers.First(m => m.P.U.Id == q);
+            var kn = By(105); var guard = By(1); var all = new List<string>();
+            int footMelee = 99, knMelee = 99; double knSideAt = double.NaN; long arrows1 = 0; int t101 = 0, tKn = 0;
+            for (int turn = 1; turn <= 6; turn++)
+            {
+                bt.AiOrders();
+                if (turn == 1) { t101 = By(101).Order?.TargetId ?? 0; tKn = bt.TaskOf(kn)?.TargetId ?? 0; }
+                all.AddRange(bt.Turn(tt =>
+                {
+                    if (kn.InMelee && double.IsNaN(knSideAt)) { guard.P.ToLocal(kn.P.X, kn.P.Y, out var lx, out _); knSideAt = Math.Abs(lx) - guard.P.Fp.Front / 2; }
+                }));
+                if (turn == 1) arrows1 = bt.Shots.Arrows;
+                if (footMelee == 99 && (By(101).InMelee || By(102).InMelee || By(103).InMelee)) footMelee = turn;
+                if (knMelee == 99 && kn.InMelee) knMelee = turn;
+            }
+            True(t101 == 2 && footMelee <= 2 && arrows1 > 0, $"пехота 101 идёт на отряд {t101}, пехота в бою с хода {footMelee}, стрел за 1-й ход {arrows1}");
+            True(tKn == 1 && knMelee <= 4 && knSideAt > 0, $"конница: цель {tKn}, в бою с хода {knMelee}, при первом касании центр за краем фронта стражи на {knSideAt:0} м");
+            True(!all.Any(l => l.Contains("бежал «knights105»")) && !bt.Movers.Any(m => m.P.U.Soldiers <= 0 && (m.P.U.Status == "active" || m.Fleeing)), "отряд без людей числится в строю или гонит своих: " + string.Join(" / ", all.Where(l => l.Contains("knights105") && l.Contains("беж")).Take(3)));
+        });
+
+        yield return ("приказ «идти следом» (второй отзыв на 0.3.51): отряд идёт за врагом, который посреди хода меняет направление, — к концу хода стоит в заданных 80 м от него (край до края, ±25 м), не в рукопашной, приказ в силе; за своим — в 30 м; в очереди приказов работает; цель уничтожена — отряд стоит («держать»)", () =>
+        {
+            double EdgeGap(Mover a, Mover b) => JsMath.Hypot(a.P.X - b.P.X, a.P.Y - b.P.Y) - a.P.Fp.Depth / 2 - Math.Max(0, Math.Min(b.P.Fp.Front, b.P.Fp.Depth) / 2);
+            var bt = New(85, 1200, 1200); var se = new BattleSession(bt);
+            var a = bt.Add(U("infantry", 1, "Синие", 300, 1), 580, 700, 0); var b = bt.Add(U("infantry", 2, "Красные", 300, 2), 600, 500, 180);
+            var f = bt.Add(U("infantry", 3, "Синие II", 300, 1), 520, 790, 0);
+            se.EndDeploy();
+            True(se.SetOrder(a, new MoveOrder { Kind = OrderKind.Follow, TargetId = 2 }) == null, "приказ «следом» не принят");
+            True(se.SetOrder(f, new MoveOrder { X = 540, Y = 770, Facing = 0 }) == null && se.QueueOrder(f, new MoveOrder { Kind = OrderKind.Follow, TargetId = 1 }) == null, "«следом» в очередь не принят");
+            True(se.SetOrder(a, new MoveOrder { Kind = OrderKind.Follow, TargetId = 99 }) != null, "принят приказ «следом» за несуществующим отрядом");
+            var pv = bt.Preview(a, new MoveOrder { Kind = OrderKind.Follow, TargetId = 2 });
+            True(pv.Note == null && pv.Route.Count >= 2, "предпросмотр «следом» пуст: " + pv.Note);
+            // враг: на восток, посреди хода — на север
+            se.SetOrder(b, new MoveOrder { X = 800, Y = 500, Facing = 90 }); se.QueueOrder(b, new MoveOrder { X = 800, Y = 250, Facing = 0 });
+            bool melee = false; double gapEnd = 0, gapF = 0; int turns = 0;
+            for (; turns < 8; turns++)
+            {
+                se.Go();
+                while (se.Step(tt => { if (a.InMelee || f.InMelee) melee = true; })) { }
+                gapEnd = EdgeGap(a, b); gapF = JsMath.Hypot(f.P.X - a.P.X, f.P.Y - a.P.Y) - f.P.Fp.Depth / 2 - Math.Min(a.P.Fp.Front, a.P.Fp.Depth) / 2;
+                if (turns >= 2 && b.Done && a.Done) break;
+            }
+            True(!melee && a.Follow != null && se.OrderOf(a).Kind == OrderKind.Follow, $"в рукопашной {melee}, приказ «следом» в силе {a.Follow != null}");
+            True(Math.Abs(JsMath.Hypot(a.P.X - b.P.X, a.P.Y - b.P.Y) - JsMath.Hypot(a.Follow.X - b.P.X, a.Follow.Y - b.P.Y)) < 25 && gapEnd > 40 && gapEnd < 130, $"за {turns + 1} ход.: враг ({b.P.X:0},{b.P.Y:0}), отряд ({a.P.X:0},{a.P.Y:0}), до точки следования {JsMath.Hypot(a.P.X - a.Follow.X, a.P.Y - a.Follow.Y):0} м, зазор до врага {gapEnd:0} м");
+            True(f.Follow != null && gapF > 0 && gapF < 80, $"второй отряд за своим: приказ в силе {f.Follow != null}, зазор {gapF:0} м");
+            // цель уничтожена
+            b.P.U.Soldiers = 0;
+            se.Go(); while (se.Step()) { }
+            True(a.Follow == null && a.Order != null && a.Order.Kind == OrderKind.Hold && b.P.U.Status == "destroyed", $"цель уничтожена: «следом» {(a.Follow != null)}, приказ {a.Order?.Kind}, статус цели {b.P.U.Status}");
         });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));

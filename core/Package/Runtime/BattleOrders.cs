@@ -37,6 +37,12 @@ namespace BattleCore
             if (!OnField(m)) { p.Note = "отряда на поле нет"; return p; }
             if (m.Fleeing && o.Kind != OrderKind.Rally) { p.Note = "бежит — слышит только «сплотить»"; return p; }
             if (o.Kind == OrderKind.Hold || o.Kind == OrderKind.Rally) { p.ReachThisTurn = true; return p; }
+            if (o.Kind == OrderKind.Follow)
+            {
+                // путь на этот ход — к нынешнему месту у цели
+                if (!FollowPoint(m, o, out var fx0, out var fy0, out var ff0)) { p.Note = "цели нет"; return p; }
+                return Preview(m, new MoveOrder { X = fx0, Y = fy0, Facing = ff0, NormCap = o.NormCap });
+            }
             double norm = double.IsNaN(o.NormCap) || o.NormCap <= 0 ? BattleMap.UnitSpeed(u, R) : Math.Min(BattleMap.UnitSpeed(u, R), o.NormCap);   // темп группы
             double tx = o.X, ty = o.Y, face = o.Facing, stop = 0;
             Mover t = null;
@@ -167,6 +173,7 @@ namespace BattleCore
                 if (t == null || !Present(t)) return "цели нет";
                 if (SideOf(t) == SideOf(m) && SideOf(m) != 0) return "это свои";
             }
+            if (o.Kind == OrderKind.Follow) { var t = Battle.ById(o.TargetId); if (t == null || t == m || !Present(t)) return "цели нет"; }
             Pending[m] = o; PendingNext.Remove(m);
             return null;
         }
@@ -186,6 +193,7 @@ namespace BattleCore
                 if (t == null || !Present(t)) return "цели нет";
                 if (SideOf(t) == SideOf(m) && SideOf(m) != 0) return "это свои";
             }
+            if (o.Kind == OrderKind.Follow) { var t = Battle.ById(o.TargetId); if (t == null || t == m || !Present(t)) return "цели нет"; }
             var q = QueueOf(m);
             if (q.Count >= Battle.R.Ai.OrderQueueMax) return $"в очереди уже {q.Count} — больше нельзя";
             if (!PendingNext.TryGetValue(m, out var list)) PendingNext[m] = list = new List<MoveOrder>(m.Queue);
@@ -195,7 +203,7 @@ namespace BattleCore
         public IReadOnlyList<MoveOrder> QueueOf(Mover m) => PendingNext.TryGetValue(m, out var l) ? l : Pending.ContainsKey(m) ? (IReadOnlyList<MoveOrder>)System.Array.Empty<MoveOrder>() : m.Queue;
         public void ClearQueue(Mover m) { PendingNext[m] = new List<MoveOrder>(); }
         // Какой приказ у отряда будет в этом ходу: новый или прежний (идёт дальше)
-        public MoveOrder OrderOf(Mover m) => Pending.TryGetValue(m, out var o) ? o : m.Order;
+        public MoveOrder OrderOf(Mover m) => Pending.TryGetValue(m, out var o) ? o : m.Follow ?? m.Order;
 
         // «Ход!»: приказы разом уходят отрядам, ход начинается
         public void Go()

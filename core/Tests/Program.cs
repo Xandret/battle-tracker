@@ -502,6 +502,8 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("NNSHARE") != null) Rules.Base.Move.NoNarrowMinShare = double.Parse(Environment.GetEnvironmentVariable("NNSHARE"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("NTOFOE") != null) Rules.Base.Move.NarrowToFoe = Environment.GetEnvironmentVariable("NTOFOE") != "0";
     if (Environment.GetEnvironmentVariable("NNCH") != null) Rules.Base.Move.NoNarrowChargeM = double.Parse(Environment.GetEnvironmentVariable("NNCH"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("REARACC") != null) Rules.Base.Men.RearAccelK = double.Parse(Environment.GetEnvironmentVariable("REARACC"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("REARHORSE") != null) Rules.Base.Men.RearAccelHorseOnly = Environment.GetEnvironmentVariable("REARHORSE") == "1";
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";
