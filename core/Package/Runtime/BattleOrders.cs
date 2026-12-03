@@ -167,10 +167,33 @@ namespace BattleCore
                 if (t == null || !Present(t)) return "цели нет";
                 if (SideOf(t) == SideOf(m) && SideOf(m) != 0) return "это свои";
             }
-            Pending[m] = o;
+            Pending[m] = o; PendingNext.Remove(m);
             return null;
         }
-        public void ClearOrder(Mover m) => Pending.Remove(m);
+        public void ClearOrder(Mover m) { Pending.Remove(m); PendingNext.Remove(m); }
+        // Очередь приказов (Ai.OrderQueueMax): приказ следом за приказом на этот ход (или за тем, что отряд уже выполняет).
+        // null — принят, иначе — почему нет. Новый SetOrder очередь отряда отменяет
+        public readonly Dictionary<Mover, List<MoveOrder>> PendingNext = new Dictionary<Mover, List<MoveOrder>>();
+        public string QueueOrder(Mover m, MoveOrder o)
+        {
+            if (Phase != Phase.Orders && Phase != Phase.Deploy) return "сейчас идёт ход — приказы между ходами";
+            if (!Present(m)) return "отряда на поле нет";
+            if (m.Fleeing) return "бежит — слышит только «сплотить»";
+            if (o == null || o.Kind == OrderKind.Rally) return "в очередь — только «идти», «атаковать», «держать», «отойти»";
+            if (o.Kind == OrderKind.Attack)
+            {
+                var t = Battle.ById(o.TargetId);
+                if (t == null || !Present(t)) return "цели нет";
+                if (SideOf(t) == SideOf(m) && SideOf(m) != 0) return "это свои";
+            }
+            var q = QueueOf(m);
+            if (q.Count >= Battle.R.Ai.OrderQueueMax) return $"в очереди уже {q.Count} — больше нельзя";
+            if (!PendingNext.TryGetValue(m, out var list)) PendingNext[m] = list = new List<MoveOrder>(m.Queue);
+            list.Add(o); return null;
+        }
+        // очередь отряда, как она будет после «Ход!»
+        public IReadOnlyList<MoveOrder> QueueOf(Mover m) => PendingNext.TryGetValue(m, out var l) ? l : Pending.ContainsKey(m) ? (IReadOnlyList<MoveOrder>)System.Array.Empty<MoveOrder>() : m.Queue;
+        public void ClearQueue(Mover m) { PendingNext[m] = new List<MoveOrder>(); }
         // Какой приказ у отряда будет в этом ходу: новый или прежний (идёт дальше)
         public MoveOrder OrderOf(Mover m) => Pending.TryGetValue(m, out var o) ? o : m.Order;
 
@@ -185,7 +208,8 @@ namespace BattleCore
                 if (o.Kind == OrderKind.Retreat && (double.IsNaN(o.X) || double.IsNaN(o.Y))) (o.X, o.Y) = Battle.RetreatPoint(kv.Key);
                 Battle.Order(kv.Key, o);
             }
-            Pending.Clear();
+            foreach (var kv in PendingNext) { Battle.ClearQueue(kv.Key); foreach (var o in kv.Value) Battle.OrderThen(kv.Key, o); }
+            Pending.Clear(); PendingNext.Clear();
             Battle.BeginTurn();
             Phase = Phase.Playing;
         }

@@ -19,6 +19,7 @@ namespace BattleCore
         public int TargetId;                 // Advance и Flank — враг; Cover — свой отряд, которого прикрывать
         public double X = double.NaN, Y = double.NaN, Facing = double.NaN;   // Hold — позиция и куда лицом; Advance без цели — точка
         public int Side;                     // Flank: сторона захода (−1 левый фланг врага, +1 правый), 0 — ещё не выбрана
+        public bool LineEnd;                 // Flank: цель заменена на край строя врага (Ai.FlankLineEnd) — второй раз не меняется
         public bool Engaging;                // Advance и Flank: уже бьёт цель — приказ не трогать
         public string Why = "";              // последнее решение
     }
@@ -41,6 +42,9 @@ namespace BattleCore
     public sealed partial class Battle
     {
         readonly Dictionary<Mover, AiTask> tasks = new Dictionary<Mover, AiTask>();
+        // Боевой дух отряда словом — для показа врага (числа БД чужих игрок не видит): 0 держится, 1 колеблется, 2 дрогнет, 3 бежит
+        public int MoraleLevel(Mover m) => m.Fleeing || m.P.U.Status == "fled" ? 3 : m.P.U.Morale < R.Ai.LowMorale ? 2 : m.P.U.Morale < R.Ai.WaverMorale ? 1 : 0;
+        public static string MoraleWord(int level) => level == 3 ? "бежит" : level == 2 ? "дрогнет" : level == 1 ? "колеблется" : "держится";
         public AiTask TaskOf(Mover m) => m != null && tasks.TryGetValue(m, out var t) ? t : null;
         public bool Unassign(Mover m) => m != null && tasks.Remove(m);
         public IEnumerable<Mover> Assigned => tasks.Keys;
@@ -312,6 +316,39 @@ namespace BattleCore
             if (t.Side == 0)
             {
                 int nearSide = lx < 0 ? -1 : 1;
+                // отзыв 0.3.51 («Волчий холм»: конница ИИ шла в обход через всё поле и подошла к 6-му ходу): ближний фланг цели прикрыт
+                // её соседом по строю — заходить не в дальний фланг цели (вокруг всего строя врага), а во фланг крайнего отряда этого
+                // строя со своей стороны, если до него ближе
+                if (A.FlankLineEnd && !t.LineEnd && Busy(nearSide))
+                {
+                    Mover end = target;
+                    for (int q = 0; q < 8; q++)
+                    {
+                        end.P.ToLocal(m.P.X, m.P.Y, out var ex, out _);
+                        int es = ex < 0 ? -1 : 1; double de = end.P.Fp.Front / 2 + (cav ? A.ChargeFromM : A.FlankGapM) + m.P.Fp.Depth / 2;
+                        end.P.ToWorld(es * de, 0, out var qx, out var qy);
+                        Mover cover = null; double cd = double.MaxValue;
+                        foreach (var e in Foes(m))
+                        {
+                            if (e == end || e == target) continue;
+                            double dd = JsMath.Hypot(e.P.X - qx, e.P.Y - qy);
+                            if (dd <= e.P.Fp.Front / 2 + m.P.Fp.Front / 2 && dd < cd && JsMath.Hypot(e.P.X - m.P.X, e.P.Y - m.P.Y) < JsMath.Hypot(end.P.X - m.P.X, end.P.Y - m.P.Y) + e.P.Fp.Front) { cd = dd; cover = e; }
+                        }
+                        if (cover == null) break;
+                        end = cover;
+                    }
+                    if (end != target)
+                    {
+                        var far = PointOn(-nearSide);
+                        double dFar = Busy(-nearSide) ? double.MaxValue : JsMath.Hypot(far.x - m.P.X, far.y - m.P.Y);
+                        if (JsMath.Hypot(end.P.X - m.P.X, end.P.Y - m.P.Y) < dFar)
+                        {
+                            t.TargetId = end.P.U.Id; t.LineEnd = true;
+                            string was = DoFlank(m, t);
+                            return was == null ? null : $"фланг «{name}» прикрыт — {was}";
+                        }
+                    }
+                }
                 t.Side = Busy(nearSide) && !Busy(-nearSide) ? -nearSide : nearSide;
             }
             var pt = PointOn(t.Side);
