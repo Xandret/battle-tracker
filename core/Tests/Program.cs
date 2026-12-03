@@ -498,6 +498,10 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("HRIDER") != null) Rules.Base.Men.HorseRider = Environment.GetEnvironmentVariable("HRIDER") != "0";
     if (Environment.GetEnvironmentVariable("ZARMOR") != null) Rules.Base.Men.ZoneArmor = Environment.GetEnvironmentVariable("ZARMOR") != "0";
     if (Environment.GetEnvironmentVariable("NWIDE") != null) { Rules.Base.Move.NoWidenNearFoe = Environment.GetEnvironmentVariable("NWIDE") != "0"; if (Environment.GetEnvironmentVariable("NWIDE") != "0" && Environment.GetEnvironmentVariable("NWIDE") != "1") Rules.Base.Move.NoWidenFoeM = double.Parse(Environment.GetEnvironmentVariable("NWIDE"), System.Globalization.CultureInfo.InvariantCulture); }
+    if (Environment.GetEnvironmentVariable("NNARROW") != null) Rules.Base.Move.NoNarrowFoeM = double.Parse(Environment.GetEnvironmentVariable("NNARROW"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("NNSHARE") != null) Rules.Base.Move.NoNarrowMinShare = double.Parse(Environment.GetEnvironmentVariable("NNSHARE"), System.Globalization.CultureInfo.InvariantCulture);
+    if (Environment.GetEnvironmentVariable("NTOFOE") != null) Rules.Base.Move.NarrowToFoe = Environment.GetEnvironmentVariable("NTOFOE") != "0";
+    if (Environment.GetEnvironmentVariable("NNCH") != null) Rules.Base.Move.NoNarrowChargeM = double.Parse(Environment.GetEnvironmentVariable("NNCH"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";

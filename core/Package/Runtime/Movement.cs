@@ -893,6 +893,17 @@ namespace BattleCore
                         if (JsMath.Hypot(q.P.X - m.Order.X, q.P.Y - m.Order.Y) < 20) to = Math.Min(to, Math.Max(s, T.Length - (Math.Min(q.P.Fp.Front, q.P.Fp.Depth) + P.Fp.Depth) / 2));
                         break;
                     }
+            // Г138: проход меряется только до ближайшего врага на пути — дальше строй до схватки не дойдёт. Раньше берега у самой цели
+            // (она стоит в броде) сжимали идущую в натиск линию со 100 до 71 колонны за 10 с до удара: тысяча коней пересаживалась
+            // в момент удара, в схватке пересадка застывала на полпути — колонны друг на друге и дыры по 4–12 м («Королевская стража»)
+            if (M.NarrowToFoe)
+                foreach (var q in ms)
+                {
+                    if (q == m || q.Gone || q.Fleeing || q.P.Figs.Count == 0 || q.P.U.Soldiers <= 0 || MenBodies.SameSidePublic(m.P.U, q.P.U)) continue;
+                    double gap = JsMath.Hypot(q.P.X - m.P.X, q.P.Y - m.P.Y) - Math.Max(q.P.Fp.Front, q.P.Fp.Depth) / 2 - P.Fp.Depth / 2;
+                    if (gap > T.Length - s + 50) continue;   // дальше конца пути — не на пути
+                    to = Math.Min(to, s + Math.Max(0, gap) + M.NarrowToFoePadM);
+                }
             int want = m.NominalCols; bool wantFriend = false;
             // Б1: колонны узкие (1 м) и чувствуют каждые полметра прохода — точки проверки привязаны к меткам пути, а не к
             // хвосту строя (иначе соседние проверки то попадают на узость, то проскакивают её)
@@ -927,12 +938,25 @@ namespace BattleCore
             // Г138: враг рядом — колонна не разворачивается (кроме разворота к бою по приказу «атаковать», Г120): пересадка тысячи
             // бойцов из 15 колонн в 57 занимает полминуты, и враг заставал отряд полуразвёрнутым — кони шли на места сквозь друг друга
             // уже в схватке (учебное поле, «Конница Дарлтонов»: 381 тыс. пар «кони вплотную» против 93 тыс. у пришедшей колонной)
-            if (M.NoWidenNearFoe && !deploy && want > m.Cols)
+            if (M.NoWidenNearFoe && !deploy && want > m.Cols || M.NoNarrowFoeM > 0 && want < m.Cols && want >= m.Cols * M.NoNarrowMinShare)
+            {
+                double lim = want > m.Cols ? M.NoWidenFoeM : M.NoNarrowFoeM;
                 foreach (var q in ms)
                 {
                     if (q == m || q.Gone || q.Fleeing || q.P.Figs.Count == 0 || q.P.U.Soldiers <= 0 || MenBodies.SameSidePublic(m.P.U, q.P.U)) continue;
-                    if (JsMath.Hypot(q.P.X - m.P.X, q.P.Y - m.P.Y) - Math.Max(q.P.Fp.Front, q.P.Fp.Depth) / 2 - Math.Max(P.Fp.Front, P.Fp.Depth) / 2 < M.NoWidenFoeM) { want = m.Cols; break; }
+                    if (JsMath.Hypot(q.P.X - m.P.X, q.P.Y - m.P.Y) - Math.Max(q.P.Fp.Front, q.P.Fp.Depth) / 2 - Math.Max(P.Fp.Front, P.Fp.Depth) / 2 < lim) { want = m.Cols; break; }
                 }
+            }
+            // Г138: на разбеге в натиск строй не сужается — линия, идущая в удар, перед самым врагом не перестраивается (крайние, кому
+            // тесно, придержат коней сами). Раньше берега у цели, стоящей в броде, сжимали «Королевскую стражу» со 100 до 71 колонны за
+            // 10 с до удара: пересадка тысячи коней застывала в схватке на полпути — колонны друг на друге и дыры по 4–12 м
+            if (M.NoNarrowChargeM > 0 && want < m.Cols && m.Order != null && m.Order.Kind == OrderKind.Attack && m.Order.Charge)
+                foreach (var q in ms)
+                    if (q != m && q.P.U.Id == m.Order.TargetId)
+                    {
+                        if (!q.Gone && q.P.Figs.Count > 0 && JsMath.Hypot(q.P.X - m.P.X, q.P.Y - m.P.Y) - Math.Max(q.P.Fp.Front, q.P.Fp.Depth) / 2 - P.Fp.Depth / 2 < M.NoNarrowChargeM) want = m.Cols;
+                        break;
+                    }
             if (M.NoReformInMelee && m.InMelee) want = Math.Min(m.Cols, m.NominalCols);
             if (want != m.Cols) { SetCols(m, want); m.NarrowSince = 0; m.NarrowFriend = want < m.NominalCols && wantFriend; }
             if (M.SplitAround && M.MenBodies && M.SlotMorphK > 0 && m.Figs.Count == n) SplitAround(m, m.Cols == m.NominalCols, s, tail, r);
