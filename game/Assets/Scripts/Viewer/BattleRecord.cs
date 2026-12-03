@@ -18,6 +18,8 @@ namespace Journal.Viewer
     }
     // павший: часть 0 голова, 1 корпус, 2 ноги, 3 конь; Man — номер бойца (0 — неизвестен); Killed — убит (иначе ранен, Г39, В13);
     // T — когда пал (часы боя; Б2 — в миг удара), Frame — первый кадр, где его уже нет в строю
+    // конь без всадника (Г138): где и когда остался, куда уходит (курс°), как стоял; место считается по времени (разгон Acc до Mps)
+    public struct LooseRec { public int Id, Unit, Man; public float X, Y, T0, Dir, Facing; }
     public struct DeadRec { public float X, Y, Facing, Dir, T; public int Frame, Unit, Part, Man; public bool Killed; }
     // бойцы отряда в кадре (Г75): по номеру бойца — x, y, курс°; NaN — нет (пал, ушёл, ещё не было); фигурка и ряд;
     // Ph — фаза шага (В13): круги шага, набранные по пройденному пути — ноги не скользят при смене скорости
@@ -31,7 +33,9 @@ namespace Journal.Viewer
     // StI — вид | сторона << 2 | зона << 3 | исход << 5 | касание было << 8. In — по 2: касание и конец удержания входящего удара; InI — исход |
     // сторона << 3 | вид << 4 | зона << 6. Hurt — раненые, но в строю: боец | зона << 24 | сторона << 26. Low — у кого копьё или пика опущены.
     // Lance — всадники без копья: боец; LanceT — по 2: когда сломал или бросил, с какого времени меч в руке
-    public sealed class MenFrame { public float[] St, In, LanceT; public int[] StI, InI, Hurt, Low, Lance; public float[] Xyh, Ph; public short[] Fig; public byte[] Row; public int[] Eng, EngFoe; public float[] EngSw, EngNx, EngPa; public int[] Down; public float[] DownAt, DownEnd; public float[] Z; public int Cmd = -1; public int[] Guard; }
+    // Arr — стрела попала и боец в строю (Г138): боец | зона << 24 | исход << 26; ArrT — по 2: когда, откуда (° от курса тела, плюс — справа).
+    // Side — стрелки с клинком в руке: боец; SideT — с какого времени клинок
+    public sealed class MenFrame { public float[] St, In, LanceT, ArrT, SideT; public int[] StI, InI, Hurt, Low, Lance, Arr, Side; public float[] Xyh, Ph; public short[] Fig; public byte[] Row; public int[] Eng, EngFoe; public float[] EngSw, EngNx, EngPa; public int[] Down; public float[] DownAt, DownEnd; public float[] Z; public int Cmd = -1; public int[] Guard; }
     // поединок полководцев (Г108): отряды (номера в записи), круг, когда шёл, удары (время, номер отряда бьющего, попал), итог
     public sealed class DuelRec
     {
@@ -75,6 +79,7 @@ namespace Journal.Viewer
             return s == null || ui >= s.Length || (s[ui] & (1 << side)) != 0;
         }
         public readonly List<DeadRec> Dead = new List<DeadRec>();
+        public readonly List<LooseRec> Loose = new List<LooseRec>(); public float LooseMps = 6, LooseAcc = 3, LooseSec = 10;   // кони без всадников (Г138)
         public readonly List<ArrowRec> Arrows = new List<ArrowRec>();
         public readonly List<List<string>> Logs = new List<List<string>>();
         public double Seconds => (Frames.Count - 1) * Dt;
@@ -155,7 +160,7 @@ namespace Journal.Viewer
         public readonly Recording Rec;
         readonly List<Mover> ms; readonly Battle battle;
         readonly Dictionary<int, int> idx = new Dictionary<int, int>();
-        int seenDead, seenArrow;
+        int seenDead, seenArrow, seenLoose, syncDead;
         readonly List<(int log, int rec)> pending = new List<(int, int)>();   // стрелы в полёте: номер в ArrowLog → в записи
         // фаза шага бойцов (В13): где боец был в прошлом кадре и сколько кругов шага набрал
         readonly Dictionary<Mover, (float[] xy, float[] ph)> gait = new Dictionary<Mover, (float[], float[])>();
@@ -242,7 +247,8 @@ namespace Journal.Viewer
             void Cut<T>(List<T> L) { if (L.Count > keep) L.RemoveRange(keep, L.Count - keep); }
             Cut(rec.Frames); Cut(rec.Heads); Cut(rec.Soldiers); Cut(rec.Men); Cut(rec.Fights); Cut(rec.Seen);
             rec.Done = false; rec.Rewinds++;
-            int D = battle.Deaths.Count; if (rec.Dead.Count > D) rec.Dead.RemoveRange(D, rec.Dead.Count - D); seenDead = Math.Min(D, rec.Dead.Count);
+            int D = battle.Deaths.Count; if (rec.Dead.Count > D) rec.Dead.RemoveRange(D, rec.Dead.Count - D); seenDead = Math.Min(D, rec.Dead.Count); syncDead = Math.Min(syncDead, seenDead);
+            rec.Loose.RemoveAll(h => h.Id > battle.LooseHorsesTotal || h.T0 > tF + 1e-3f); seenLoose = battle.LooseHorsesTotal;
             var log = battle.ArrowLog; int L = log?.Count ?? 0;
             if (rec.Arrows.Count > L) rec.Arrows.RemoveRange(L, rec.Arrows.Count - L);
             seenArrow = Math.Min(L, rec.Arrows.Count); pending.Clear();
@@ -362,14 +368,16 @@ namespace Journal.Viewer
         readonly Dictionary<Man, int> manOf = new Dictionary<Man, int>();   // боец сцепившихся отрядов → номер отряда в записи (на кадр)
         readonly HashSet<Mover> fightMovers = new HashSet<Mover>();
         readonly List<float> eSt = new List<float>(), eIn = new List<float>(), eLanceT = new List<float>();
-        readonly List<int> eStI = new List<int>(), eInI = new List<int>(), eHurt = new List<int>(), eLow = new List<int>(), eLance = new List<int>();
+        readonly List<int> eStI = new List<int>(), eInI = new List<int>(), eHurt = new List<int>(), eLow = new List<int>(), eLance = new List<int>(), eArr = new List<int>(), eSide = new List<int>(); readonly List<float> eArrT = new List<float>(), eSideT = new List<float>();
         void MeleeOf(Mover m, MenFrame mf, int n, bool pairs)
         {
             double now = m.Now;   // часы шага (Battle.Clock стоит на начале хода до его конца)
-            eId.Clear(); eSw.Clear(); eNx.Clear(); ePa.Clear(); eFoe.Clear(); eSt.Clear(); eStI.Clear(); eIn.Clear(); eInI.Clear(); eHurt.Clear(); eLow.Clear(); eLance.Clear(); eLanceT.Clear();
+            eId.Clear(); eSw.Clear(); eNx.Clear(); ePa.Clear(); eFoe.Clear(); eSt.Clear(); eStI.Clear(); eIn.Clear(); eInI.Clear(); eHurt.Clear(); eLow.Clear(); eLance.Clear(); eLanceT.Clear(); eArr.Clear(); eArrT.Clear(); eSide.Clear(); eSideT.Clear();
             foreach (var man in m.Men)
             {
                 if (!man.Alive || man.Id >= n) continue;
+                if (!double.IsNaN(man.ArrowAt) && now - man.ArrowAt < 25 && (man.ArrowOut == 2 || man.ArrowOut == 4)) { eArr.Add(man.Id | man.ArrowZone << 24 | man.ArrowOut << 26); eArrT.Add((float)man.ArrowAt); eArrT.Add((float)man.ArrowRel); }
+                if (!double.IsNaN(man.SideArmAt)) { eSide.Add(man.Id); eSideT.Add((float)man.SideArmAt); }
                 if (pairs)
                 {
                     if (man.Hurt) eHurt.Add(man.Id | man.HurtZone << 24 | man.HurtSide << 26);
@@ -391,6 +399,8 @@ namespace Journal.Viewer
                 eFoe.Add(foe != null && manOf.TryGetValue(foe, out var fu) ? fu << 20 | foe.Id : -1);
             }
             if (eHurt.Count > 0) mf.Hurt = eHurt.ToArray();
+            if (eArr.Count > 0) { mf.Arr = eArr.ToArray(); mf.ArrT = eArrT.ToArray(); }
+            if (eSide.Count > 0) { mf.Side = eSide.ToArray(); mf.SideT = eSideT.ToArray(); }
             if (eLow.Count > 0) mf.Low = eLow.ToArray();
             if (eLance.Count > 0) { mf.Lance = eLance.ToArray(); mf.LanceT = eLanceT.ToArray(); }
             if (eId.Count == 0) return;
@@ -509,6 +519,14 @@ namespace Journal.Viewer
             // туман на карте (Г107): видимые клетки сторон — раз в секунду
             if (Sees != null && fr % 5 == 0)
                 foreach (int sd in sides) { var c = battle.SeenCells(sd); if (c != null) rec.FogCells[sd] = (bool[])c.Clone(); }
+            // Г138: зона павшего конника уточняется шагом позже (пал конь или всадник) — сверяем записанных на прошлом кадре
+            for (int i = syncDead; i < seenDead && i < rec.Dead.Count; i++)
+                if (battle.Deaths[i].Part == "horse" && rec.Dead[i].Part != 3) { var q = rec.Dead[i]; q.Part = 3; rec.Dead[i] = q; }
+            syncDead = seenDead;
+            rec.LooseMps = (float)battle.R.Men.LooseHorseMps; rec.LooseAcc = (float)battle.R.Men.LooseHorseAccel; rec.LooseSec = (float)battle.R.Men.LooseHorseSec;
+            foreach (var h in battle.LooseHorses)
+                if (h.Id > seenLoose && idx.TryGetValue(h.UnitId, out var hu)) rec.Loose.Add(new LooseRec { Id = h.Id, Unit = hu, Man = h.ManId, X = (float)h.X, Y = (float)h.Y, T0 = (float)h.T0, Dir = (float)h.Dir, Facing = (float)h.Facing });
+            seenLoose = Math.Max(seenLoose, battle.LooseHorsesTotal);
             for (; seenDead < battle.Deaths.Count; seenDead++)
             {
                 var d = battle.Deaths[seenDead];
