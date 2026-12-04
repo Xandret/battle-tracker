@@ -509,6 +509,8 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("CSPAN") != null) Rules.Base.Men.CascadeSpanMelee = int.Parse(Environment.GetEnvironmentVariable("CSPAN"));
     if (Environment.GetEnvironmentVariable("CSPANALL") == "1") Rules.Base.Men.CascadeSpanHorseOnly = false;
     if (Environment.GetEnvironmentVariable("NOCASCH") == "1") Rules.Base.Men.NoCascadeHorseMelee = true;
+    if (Environment.GetEnvironmentVariable("BALSET") != null) { Rules.Base.Men.BalanceSettledFirst = Environment.GetEnvironmentVariable("BALSET") == "1"; Rules.Base.Men.BalanceWaitArrive = Environment.GetEnvironmentVariable("BALSET") == "2"; }
+    if (Environment.GetEnvironmentVariable("NOCASCM") == "1") Rules.Base.Men.NoCascadeMelee = true;
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";
@@ -562,6 +564,7 @@ if (args.Length > 0 && args[0] == "smooth")
     Polygon.TraceCol = args.Contains("--col");
     int td = Array.IndexOf(args, "--dump"); if (td >= 0) { var dp = args[td + 1].Split(','); Polygon.DumpFile = dp[0]; Polygon.DumpEvery = double.Parse(dp[1], System.Globalization.CultureInfo.InvariantCulture); Polygon.DumpFrom = double.Parse(dp[2], System.Globalization.CultureInfo.InvariantCulture); Polygon.DumpTo = double.Parse(dp[3], System.Globalization.CultureInfo.InvariantCulture); if (System.IO.File.Exists(dp[0])) System.IO.File.Delete(dp[0]); }
     int tn = Array.IndexOf(args, "--near"); if (tn >= 0) Polygon.TraceNear = double.Parse(args[tn + 1], System.Globalization.CultureInfo.InvariantCulture);
+    Soldiers.SeatStats = new Dictionary<(string unit, string why), int>();
     var rep = Polygon.Smooth(args.Skip(1).Where((a, i) => a != "--all" && a != "--col" && !(ti >= 0 && i + 1 >= ti && i + 1 <= ti + 2) && !(tn >= 0 && (i + 1 == tn || i + 1 == tn + 1)) && !(td >= 0 && (i + 1 == td || i + 1 == td + 1))).ToArray());
     Console.WriteLine($"замеров {rep.Samples}, нарушений {rep.Count}; кони вплотную (Г122): {rep.HorsePairs} пар за {rep.HorseFrames} кадров отрядов, наибольшее {rep.HorsePairsWorst} — {rep.HorsePairsAt}; в схватке {rep.HorsePairsMelee}");
     foreach (var kv in rep.ByKind.OrderByDescending(k => k.Value)) Console.WriteLine($"  {kv.Key}: {kv.Value} (худшее {rep.Worst[kv.Key]:0.0})");
@@ -571,6 +574,7 @@ if (args.Length > 0 && args[0] == "smooth")
         Console.WriteLine($"  разгон · «{g.Key}»: {g.Sum(x => x.Value.n)}");
         foreach (var x in g.OrderBy(x => x.Key.slot).Where(x => x.Value.n >= 1500)) Console.WriteLine($"      {x.Key.slot * 15,4} с: {x.Value.n,6} — {x.Value.what}");
     }
+    if (Soldiers.SeatStats != null) foreach (var g in Soldiers.SeatStats.GroupBy(k => k.Key.unit).OrderByDescending(g => g.Sum(x => x.Value)).Take(6)) Console.WriteLine($"  смен места в схватке · «{g.Key}»: {g.Sum(x => x.Value)} — " + string.Join("; ", g.OrderByDescending(x => x.Value).Select(x => $"{x.Key.why}: {x.Value}")));
     foreach (var kv in rep.ReseatByUnit.OrderByDescending(k => k.Value.sum)) Console.WriteLine($"  в пересадке · «{kv.Key}»: в среднем {kv.Value.sum / Math.Max(1, kv.Value.n):0} бойцов за замер в схватке, из них сдвинуты цепочкой {kv.Value.shifted / Math.Max(1, kv.Value.n):0}, дальше 3 м от места {kv.Value.far / Math.Max(1, kv.Value.n):0} (замеров {kv.Value.n})");
     foreach (var kv in rep.SideWhy.OrderByDescending(k => k.Value).Take(10)) Console.WriteLine($"  конь вбок — {kv.Key}: {kv.Value}");
     foreach (var kv in rep.BodyJumps.OrderByDescending(k => k.Value).Take(8)) Console.WriteLine($"  курс тела коня прыгнул > 45°: {kv.Key} — {kv.Value} коней");

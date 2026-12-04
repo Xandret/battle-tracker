@@ -180,9 +180,18 @@ namespace BattleCore
             x = s.X + lx * rx - ly * fx; y = s.Y + lx * ry - ly * fy;
         }
 
+        public static Dictionary<(string unit, string why), int> SeatStats;   // мерило плавности: null — не считать
+        [ThreadStatic] public static string SeatCause;
         static void Seat(Mover m, Man man, FigState s, (double ox, double oy, int row) sl, Rules r)
         {
             var f = Grid(m.P.U, r); var M = r.Men;
+            // мерило: сколько раз бойцу в схватке сменили место (другая колонна или дальше 1,5 м в своей) и по какой причине
+            if (SeatStats != null && m.InMelee && man.Fig != null)
+            {
+                string why = man.Fig != s ? (m.Figs.Contains(man.Fig) ? "другая колонна" : "колонна убрана") : null;
+                if (why == null) { World(m, s, man.Lx, man.Ly, out var ox0, out var oy0); World(m, s, sl.ox, sl.oy, out var nx0, out var ny0); if (JsMath.Hypot(nx0 - ox0, ny0 - oy0) > 1.5) why = "в своей колонне"; }
+                if (why != null) { var key = (m.P.U.Name, (SeatCause ?? "раскладка после потерь") + " · " + why); SeatStats[key] = (SeatStats.TryGetValue(key, out var sv) ? sv : 0) + 1; }
+            }
             if (man.Fig != s) man.WasRigid = false;   // другая колонна — замороженный сдвиг от прежнего якоря (Г86) не годится: иначе прыжок на шаг колонн
             man.Fig = s; man.Row = sl.row;
             man.Lx = sl.ox + (MoveSim.Hash01(m.P.U.Id, man.Id, 11) - 0.5) * M.Jitter * f.PerMan;
@@ -264,7 +273,7 @@ namespace BattleCore
                 members[lack >= 0 ? lack : best >= 0 ? best : any].Add(man);
             }
             // только пехота в линии: конь к соседней колонне идёт боком и задом (замер: «конь вбок» 24 → 40 тыс.), у клина и каре колонны — не соседи по фронту
-            if (orphans && r.Men.OrphansCascade && r.Move.MenBodies && !m.Fleeing && !(r.Men.NoCascadeHorseMelee && m.InMelee && BattleMap.IsHorse(P.U)) && !(r.Men.NoCascadeNarrowMelee && m.InMelee && m.Cols < m.NominalCols && (!r.Men.NarrowMeleeHorseOnly || BattleMap.IsHorse(P.U))) && (r.Men.CascadeHorse || !BattleMap.IsHorse(P.U)) && Formation.FormOf(P.U) == Form.Line) Cascade(m, members, r);
+            if (orphans && r.Men.OrphansCascade && r.Move.MenBodies && !m.Fleeing && !(r.Men.NoCascadeHorseMelee && m.InMelee && BattleMap.IsHorse(P.U)) && !(r.Men.NoCascadeMelee && m.InMelee) && !(r.Men.NoCascadeNarrowMelee && m.InMelee && m.Cols < m.NominalCols && (!r.Men.NarrowMeleeHorseOnly || BattleMap.IsHorse(P.U))) && (r.Men.CascadeHorse || !BattleMap.IsHorse(P.U)) && Formation.FormOf(P.U) == Form.Line) Cascade(m, members, r);
             for (int k = 0; k < nk; k++) SeatFigure(m, k, members[k], r);
             m.MenVersion++;
         }
@@ -424,9 +433,22 @@ namespace BattleCore
                 }
                 if (best < 0) continue;
                 var to = m.Figs[d];
-                var man0 = members[best].OrderBy(x => (x.X - to.X) * (x.X - to.X) + (x.Y - to.Y) * (x.Y - to.Y)).ThenBy(x => x.Id).First();
+                // Г138: отдаёт того, кто стоит на своём месте (не идёт на новое), и по месту, а не по телу, — ближнего к соседке. Раньше
+                // брался ближний телом: им раз за разом оказывался тот, кого только что передали и кто ещё не дошёл, — одного коня
+                // гнали эстафетой через всю колонну, а его место прыгало каждую секунду
+                Man man0;
+                if (r.Men.BalanceSettledFirst)
+                {
+                    var fb = m.Figs[best];
+                    double SeatD(Man x) { World(m, fb, x.Lx, x.Ly, out var sx, out var sy); return (sx - to.X) * (sx - to.X) + (sy - to.Y) * (sy - to.Y); }
+                    man0 = members[best].OrderBy(x => x.Reseat || x.Shifted ? 1 : 0).ThenBy(x => x.Foe != null ? 1 : 0).ThenBy(SeatD).ThenBy(x => x.Id).First();
+                }
+                else man0 = members[best].OrderBy(x => (x.X - to.X) * (x.X - to.X) + (x.Y - to.Y) * (x.Y - to.Y)).ThenBy(x => x.Id).First();
+                // ближний ещё идёт на своё место (его только что передали) — дальше его не передают: ждём, пока дойдёт
+                if (r.Men.BalanceWaitArrive && m.InMelee && (man0.Reseat || man0.Shifted)) continue;
                 members[best].Remove(man0); members[d].Add(man0);
-                SeatFigure(m, best, members[best], r); SeatFigure(m, d, members[d], r);
+                SeatCause = "смыкание между колоннами";
+                try { SeatFigure(m, best, members[best], r); SeatFigure(m, d, members[d], r); } finally { SeatCause = null; }
                 moved = true;
             }
             if (moved) m.MenVersion++;
