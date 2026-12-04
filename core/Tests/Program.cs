@@ -504,6 +504,11 @@ if (args.Length > 0 && args[0] == "smooth")
     if (Environment.GetEnvironmentVariable("NNCH") != null) Rules.Base.Move.NoNarrowChargeM = double.Parse(Environment.GetEnvironmentVariable("NNCH"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("REARACC") != null) Rules.Base.Men.RearAccelK = double.Parse(Environment.GetEnvironmentVariable("REARACC"), System.Globalization.CultureInfo.InvariantCulture);
     if (Environment.GetEnvironmentVariable("REARHORSE") != null) Rules.Base.Men.RearAccelHorseOnly = Environment.GetEnvironmentVariable("REARHORSE") == "1";
+    if (Environment.GetEnvironmentVariable("NOBAL") == "1") Rules.Base.Men.NoBalanceNarrowMelee = true;
+    if (Environment.GetEnvironmentVariable("NOCASC") == "1") Rules.Base.Men.NoCascadeNarrowMelee = true;
+    if (Environment.GetEnvironmentVariable("CSPAN") != null) Rules.Base.Men.CascadeSpanMelee = int.Parse(Environment.GetEnvironmentVariable("CSPAN"));
+    if (Environment.GetEnvironmentVariable("CSPANALL") == "1") Rules.Base.Men.CascadeSpanHorseOnly = false;
+    if (Environment.GetEnvironmentVariable("NOCASCH") == "1") Rules.Base.Men.NoCascadeHorseMelee = true;
     if (Environment.GetEnvironmentVariable("TAWARE") == "0") Rules.Base.Ai.TurnAware = false;
     if (Environment.GetEnvironmentVariable("HHORSE") == "0") Rules.Base.Move.HurryWheelHorseMps = 0;
     if (Environment.GetEnvironmentVariable("GNS") != null) Rules.Base.Men.GallopNoStand = Environment.GetEnvironmentVariable("GNS") == "1";
@@ -566,6 +571,7 @@ if (args.Length > 0 && args[0] == "smooth")
         Console.WriteLine($"  разгон · «{g.Key}»: {g.Sum(x => x.Value.n)}");
         foreach (var x in g.OrderBy(x => x.Key.slot).Where(x => x.Value.n >= 1500)) Console.WriteLine($"      {x.Key.slot * 15,4} с: {x.Value.n,6} — {x.Value.what}");
     }
+    foreach (var kv in rep.ReseatByUnit.OrderByDescending(k => k.Value.sum)) Console.WriteLine($"  в пересадке · «{kv.Key}»: в среднем {kv.Value.sum / Math.Max(1, kv.Value.n):0} бойцов за замер в схватке, из них сдвинуты цепочкой {kv.Value.shifted / Math.Max(1, kv.Value.n):0}, дальше 3 м от места {kv.Value.far / Math.Max(1, kv.Value.n):0} (замеров {kv.Value.n})");
     foreach (var kv in rep.SideWhy.OrderByDescending(k => k.Value).Take(10)) Console.WriteLine($"  конь вбок — {kv.Key}: {kv.Value}");
     foreach (var kv in rep.BodyJumps.OrderByDescending(k => k.Value).Take(8)) Console.WriteLine($"  курс тела коня прыгнул > 45°: {kv.Key} — {kv.Value} коней");
     foreach (var kv in rep.ByScene.OrderByDescending(k => k.Value)) Console.WriteLine($"  сцена «{kv.Key}»: {kv.Value}{(rep.HorseByScene.TryGetValue(kv.Key, out var hp) ? $"; кони вплотную {hp}" : "")}");

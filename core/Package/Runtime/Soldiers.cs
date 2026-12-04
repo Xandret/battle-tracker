@@ -264,7 +264,7 @@ namespace BattleCore
                 members[lack >= 0 ? lack : best >= 0 ? best : any].Add(man);
             }
             // только пехота в линии: конь к соседней колонне идёт боком и задом (замер: «конь вбок» 24 → 40 тыс.), у клина и каре колонны — не соседи по фронту
-            if (orphans && r.Men.OrphansCascade && r.Move.MenBodies && !m.Fleeing && (r.Men.CascadeHorse || !BattleMap.IsHorse(P.U)) && Formation.FormOf(P.U) == Form.Line) Cascade(m, members, r);
+            if (orphans && r.Men.OrphansCascade && r.Move.MenBodies && !m.Fleeing && !(r.Men.NoCascadeHorseMelee && m.InMelee && BattleMap.IsHorse(P.U)) && !(r.Men.NoCascadeNarrowMelee && m.InMelee && m.Cols < m.NominalCols && (!r.Men.NarrowMeleeHorseOnly || BattleMap.IsHorse(P.U))) && (r.Men.CascadeHorse || !BattleMap.IsHorse(P.U)) && Formation.FormOf(P.U) == Form.Line) Cascade(m, members, r);
             for (int k = 0; k < nk; k++) SeatFigure(m, k, members[k], r);
             m.MenVersion++;
         }
@@ -284,6 +284,14 @@ namespace BattleCore
                 {
                     bool Linked(int i) { var p = m.Figs[ord[i]]; var q = m.Figs[ord[i + 1]]; return JsMath.Hypot(p.X - q.X, p.Y - q.Y) <= r.Men.CascadeLinkK * (P.Figs[ord[i]].Width + P.Figs[ord[i + 1]].Width) / 2; }
                     int b = a; while (b + 1 < ord.Count && Linked(b)) b++;
+                    int segEnd = b;
+                    // проба: в схватке цепочка идёт не по всему ряду, а по CascadeSpanMelee колонн вокруг той, где излишек больше всего
+                    if (r.Men.CascadeSpanMelee > 0 && m.InMelee && b - a + 1 > 2 * r.Men.CascadeSpanMelee + 1 && (!r.Men.CascadeSpanHorseOnly || BattleMap.IsHorse(P.U)))
+                    {
+                        int top = a, tv = int.MinValue;
+                        for (int i = a; i <= b; i++) { int sv = members[ord[i]].Count - Math.Max(1, BodiesOf(P.Figs[ord[i]].Men, m.BodyK)); if (sv > tv) { tv = sv; top = i; } }
+                        a = Math.Max(a, top - r.Men.CascadeSpanMelee); b = Math.Min(b, top + r.Men.CascadeSpanMelee);
+                    }
                     int n = b - a + 1;
                     if (n > 1)
                     {
@@ -310,7 +318,7 @@ namespace BattleCore
                         for (int i = 0; i < n - 1; i++) if (flow[i] > 0) Give(ord[a + i], ord[a + i + 1], flow[i]);
                         for (int i = n - 2; i >= 0; i--) if (flow[i] < 0) Give(ord[a + i + 1], ord[a + i], -flow[i]);
                     }
-                    a = b + 1;
+                    a = segEnd + 1;
                 }
             }
         }
@@ -392,6 +400,7 @@ namespace BattleCore
         {
             var P = m.P; int nk = m.Figs.Count;
             if (nk < 2 || m.Fleeing) return;   // бегущая толпа строя не держит
+            if (r.Men.NoBalanceNarrowMelee && m.InMelee && m.Cols < m.NominalCols && (!r.Men.NarrowMeleeHorseOnly || BattleMap.IsHorse(P.U))) return;
             var idx = new Dictionary<FigState, int>();
             for (int k = 0; k < nk; k++) idx[m.Figs[k]] = k;
             var members = Enumerable.Range(0, nk).Select(_ => new List<Man>()).ToList();

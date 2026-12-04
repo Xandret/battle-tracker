@@ -824,6 +824,28 @@ static class AiTests
             True(pvNear > 15, $"предпросмотр: путь проходит в {pvNear:0} м от заслона");
             True(melee[1] || near[1] < 15, $"без правила: рукопашная {melee[1]}, ближе всего к заслону {near[1]:0} м");
         });
+
+        yield return ("Г138: короткая цепочка в схватке — когда с края строя убирают колонну, её бойцы расходятся по CascadeSpanMelee колоннам рядом, а не по всему ряду: сдвинутых в соседнюю колонну бойцов в схватке заметно меньше, потери те же в пределах 15 %", () =>
+        {
+            int was = R.Men.CascadeSpanMelee; var shifted = new double[2]; var loss = new double[2];
+            try
+            {
+                for (int c = 0; c < 2; c++)
+                {
+                    R.Men.CascadeSpanMelee = c == 0 ? 6 : 0;
+                    var bt = New(83, 600, 600);
+                    var a = bt.Add(U("infantry", 1, "Синие", 1000, 1), 300, 330, 0); var b = bt.Add(U("infantry", 2, "Красные", 1000, 2), 300, 270, 180);
+                    bt.Order(a, Attack(2)); bt.Order(b, Attack(1));
+                    long sum = 0; int n = 0;
+                    for (int turn = 0; turn < 3; turn++)
+                        bt.Turn(tt => { if (!a.InMelee) return; n++; foreach (var x in a.Men) if (x.Alive && x.Shifted) sum++; foreach (var x in b.Men) if (x.Alive && x.Shifted) sum++; });
+                    shifted[c] = n == 0 ? 0 : (double)sum / n; loss[c] = 2000 - a.P.U.Soldiers - b.P.U.Soldiers;
+                }
+            }
+            finally { R.Men.CascadeSpanMelee = was; }
+            True(shifted[1] > 20 && shifted[0] < shifted[1] * 0.6, $"сдвинутых цепочкой в среднем за шаг схватки: с правилом {shifted[0]:0}, без него {shifted[1]:0}");
+            True(Math.Abs(loss[0] - loss[1]) <= Math.Max(6, loss[1] * 0.15), $"потери за три хода: с правилом {loss[0]:0}, без него {loss[1]:0}");
+        });
     }
     static double Deg90(Mover m) => Math.Abs(MoveSim.AngleDiff(m.P.Facing, 90));
     static AiKind TaskOfKind(this Mover m, Battle bt) => bt.TaskOf(m).Kind;

@@ -373,6 +373,8 @@ namespace BattleCore
             // В14: смыкание между фигурками — раз в BalanceSec каждая фигурка, где излишек (бойцов сверх раскладки стола) меньше,
             // чем у соседки, на BalanceDiff и больше, берёт у неё одного ближнего бойца; одна потеря строй не дёргает
             public double BalanceSec = 1.0; public int BalanceDiff = 2;
+            public int CascadeSpanMelee = 6; public bool CascadeSpanHorseOnly = false, NoCascadeHorseMelee = false;   // пробы: цепочка в схватке — только по стольким колоннам вокруг излишка; конница в схватке — без цепочки
+            public bool NoBalanceNarrowMelee = false, NoCascadeNarrowMelee = false, NarrowMeleeHorseOnly = false;   // пробы: колонна (строй сужен) в схватке — без смыкания между колоннами, без цепочки
             // Б2 (Г83): рукопашная по бойцам при MenBodies. Касается врага — зазор между телами не больше ReachM; пикинёр
             // достаёт из PikeRanks шеренг (вперёд, не шире FrontMax от своего курса). Бьёт раз в SwingSec, у каждого свой
             // ритм ±25%. Удар — попадание, если у врага есть неотданные потери окна стола; иначе принят на щит, и ударенный

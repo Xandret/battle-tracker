@@ -543,6 +543,7 @@ static class Polygon
         public readonly Dictionary<string, long> HorseByScene = new Dictionary<string, long>();
         // разбивка пар «кони вплотную» по отрядам и отрезкам в 15 с: сколько пар и что отряд в это время делал (приказ, в схватке, «к бою», колонн, ход рамки)
         public readonly Dictionary<(string scene, string unit, int slot), (long n, string what)> HorseByUnit = new Dictionary<(string, string, int), (long, string)>();
+        public readonly Dictionary<string, (double sum, double shifted, double far, int n)> ReseatByUnit = new Dictionary<string, (double, double, double, int)>();   // сколько бойцов отряда в пересадке, пока он в схватке
         public readonly Dictionary<string, int> AccWhy = new Dictionary<string, int>();   // «разгон» — по обстоятельствам шага
         public readonly Dictionary<(string unit, int slot), (int n, string what)> AccByUnit = new Dictionary<(string, int), (int, string)>();
         public readonly Dictionary<string, int> SideWhy = new Dictionary<string, int>();   // «конь вбок» — по обстоятельствам шага
@@ -649,6 +650,12 @@ static class Polygon
                         }
                         prevC[m] = (m.P.X, m.P.Y, now);
                         if (horse && S.HorseOverlap) HorseOverlaps(sc.Name, m, now);
+                        if (m.InMelee && !m.Fleeing)
+                        {
+                            int rs = 0, sh = 0, fr = 0;
+                            foreach (var man in m.Men) { if (!man.Alive) continue; if (man.Reseat || man.Shifted) rs++; if (man.Shifted) sh++; var hm = Soldiers.HomeOf(m, man); if (JsMath.Hypot(hm.x - man.X, hm.y - man.Y) > 3) fr++; }
+                            rep.ReseatByUnit.TryGetValue(u.Name, out var rv); rep.ReseatByUnit[u.Name] = (rv.sum + rs, rv.shifted + sh, rv.far + fr, rv.n + 1);
+                        }
                         double acc = MoveSim.FigAccel(m, R) / R.Move.FigureAccelK * S.AccelK * S.TolK, turnMax = (horse ? S.HorseTurnDegPerSec : S.FootTurnDegPerSec) * S.TolK;
                         foreach (var man in m.Men)
                         {
