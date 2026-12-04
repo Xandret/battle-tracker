@@ -28,6 +28,7 @@ namespace BattleCore
         public double X, Y, Facing;
         public OrderKind Kind = OrderKind.Move;
         public int TargetId; public bool Charge;
+        public bool[] Avoid;                      // клетки карты, которые путь обходит (ставит бой: «следом» — мимо врагов)
         public double Gap = double.NaN;           // Follow: удаление от цели, край до края, м (NaN — Ai.FollowFoeM за врагом, Ai.FollowFriendM за своим)
         public bool Deploy;                       // Г120: путь к цели идёт через точку разворота перед её строем (ViaX, ViaY) — там строй доворачивается в линию
         public double NormCap = double.NaN;       // Алекс 11.10.2026: общий темп группы — норма хода не больше этой (м за ход; NaN — своя), конница не убегает от пехоты
@@ -85,6 +86,7 @@ namespace BattleCore
     {
         public Placed P;                 // центр строя, курс (Facing), фигурки (их X, Y — места в строю)
         public List<FigState> Figs = new List<FigState>();
+        public double FollowAt = double.NegativeInfinity;   // когда путь «следом» проложен в последний раз
         public MoveOrder Follow;   // приказ «идти следом» (OrderKind.Follow); сам ход — обычным Move в Order, его обновляет бой
         public MoveOrder Order;
         public List<MoveOrder> Queue = new List<MoveOrder>();   // очередь приказов (Ai.OrderQueueMax): следующий отдаётся, когда прежний выполнен
@@ -237,7 +239,7 @@ namespace BattleCore
             m.TargetX = tx; m.TargetY = ty;
             m.IgnoreHoldBy = 0;
             // путь — для строя во всю ширину линии (Г59): от крупных препятствий — на полфронта, если есть место
-            m.Field = FlowField.Build(geo, r, BattleMap.IsHorse(m.P.U), tx, ty, m.NominalFp.Front / 2, null, m.Pass);
+            m.Field = FlowField.Build(geo, r, BattleMap.IsHorse(m.P.U), tx, ty, m.NominalFp.Front / 2, o.Avoid, m.Pass);
             List<(double x, double y)> route;
             if (m.Field == null) route = new List<(double x, double y)> { (m.P.X, m.P.Y), (tx, ty) };
             else
@@ -247,7 +249,7 @@ namespace BattleCore
                 // Г120: через точку разворота — путь к ней своей картой, от неё к цели — картой цели; не вышло — напрямую
                 if (route != null && !double.IsNaN(o.ViaX))
                 {
-                    var fVia = FlowField.Build(geo, r, BattleMap.IsHorse(m.P.U), o.ViaX, o.ViaY, m.NominalFp.Front / 2, null, m.Pass);
+                    var fVia = FlowField.Build(geo, r, BattleMap.IsHorse(m.P.U), o.ViaX, o.ViaY, m.NominalFp.Front / 2, o.Avoid, m.Pass);
                     var r1 = fVia?.Target >= 0 ? fVia.Route(m.P.X, m.P.Y, o.ViaX, o.ViaY) : null;
                     var r2 = r1 != null ? m.Field.Route(r1[r1.Count - 1].x, r1[r1.Count - 1].y, tx, ty) : null;
                     if (r1 != null && r2 != null) { route = new List<(double x, double y)>(r1); route.AddRange(r2.Skip(1)); }

@@ -198,6 +198,7 @@ namespace BattleCore
                 if (!MenMode || map == null) continue;
                 // карта проходимости заново: до первого хода — к себе; на ходу — приказ заново (путь с учётом ворот)
                 if (!started || m.Order == null) m.Field = FlowField.Build(Geo, R, BattleMap.IsHorse(m.P.U), m.P.X, m.P.Y, 0, null, p);
+                else if (!m.Fleeing && m.Follow != null) FollowUpdate(m, true);
                 else if (!m.Fleeing && (m.Order.Kind == OrderKind.Move || m.Order.Kind == OrderKind.Attack)) Order(m, m.Order);   // и дошедший до закрытых ворот — теперь путь есть
             }
         }
@@ -438,6 +439,30 @@ namespace BattleCore
             facing = MoveSim.HeadingOf(t.P.X - x, t.P.Y - y);
             return true;
         }
+        // клетки у строя видимых врагов (ближе Ai.FollowAvoidM) — путь «следом» их обходит. Враг, у которого отряд уже стоит
+        // вплотную, не считается: иначе отряд заперт в запретной зоне и пути нет вовсе
+        public bool[] FollowAvoid(Mover m)
+        {
+            var map = Geo?.Map; if (map == null || R.Ai.FollowAvoidM <= 0) return null;
+            double cw = Geo.W / map.W, ch = Geo.H / map.H, mg = R.Ai.FollowAvoidM; int f = FactionOf(m);
+            bool[] mask = null;
+            foreach (var e in Movers)
+            {
+                if (e == m || !OnField(e) || !Enemies(m.P.U, e.P.U) || !Sees(f, e)) continue;
+                var B = e.P; double hx = B.Fp.Front / 2 + mg, hy = B.Fp.Depth / 2 + mg, reach = JsMath.Hypot(hx, hy);
+                B.ToLocal(m.P.X, m.P.Y, out var mx, out var my);
+                if (Math.Abs(mx) <= hx && Math.Abs(my) <= hy) continue;
+                mask ??= new bool[map.W * map.H];
+                int x0 = (int)Math.Floor((B.X - reach) / cw), x1 = (int)Math.Floor((B.X + reach) / cw), y0 = (int)Math.Floor((B.Y - reach) / ch), y1 = (int)Math.Floor((B.Y + reach) / ch);
+                for (int y = Math.Max(0, y0); y <= Math.Min(map.H - 1, y1); y++)
+                    for (int x = Math.Max(0, x0); x <= Math.Min(map.W - 1, x1); x++)
+                    {
+                        B.ToLocal((x + 0.5) * cw, (y + 0.5) * ch, out var lx, out var ly);
+                        if (Math.Abs(lx) <= hx && Math.Abs(ly) <= hy) mask[y * map.W + x] = true;
+                    }
+            }
+            return mask;
+        }
         void FollowUpdate(Mover m, bool force)
         {
             var o = m.Follow;
@@ -452,10 +477,12 @@ namespace BattleCore
             o.X = x; o.Y = y; o.Facing = facing;
             if (m.InMelee) return;   // напали — отвечает, путь не меняет
             var c = m.Order;
-            if (!force && c != null && c.Kind == OrderKind.Move && JsMath.Hypot(c.X - x, c.Y - y) <= R.Ai.FollowRetargetM) return;
+            bool stale = !m.Done && Clock + curT - m.FollowAt >= R.Ai.FollowRerouteSec;   // враги ходят — путь мимо них перекладывается
+            if (!force && !stale && c != null && c.Kind == OrderKind.Move && JsMath.Hypot(c.X - x, c.Y - y) <= R.Ai.FollowRetargetM) return;
             if (!force && JsMath.Hypot(m.P.X - x, m.P.Y - y) <= R.Ai.FollowRetargetM && (c == null || m.Done)) return;   // уже на месте
+            m.FollowAt = Clock + curT;
             followIssuing = queueIssuing = true;
-            try { Order(m, new MoveOrder { X = x, Y = y, Facing = facing, NormCap = o.NormCap }); } finally { followIssuing = queueIssuing = false; }
+            try { Order(m, new MoveOrder { X = x, Y = y, Facing = facing, NormCap = o.NormCap, Avoid = FollowAvoid(m) }); } finally { followIssuing = queueIssuing = false; }
         }
         void FollowStep()
         {

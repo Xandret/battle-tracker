@@ -327,10 +327,13 @@ namespace BattleCore
             }
             // точка захода: сбоку от строя врага, на дистанции натиска (коннице) или FlankGapM (пешим), лицом к его центру
             double d = target.P.Fp.Front / 2 + (cav ? A.ChargeFromM : A.FlankGapM) + m.P.Fp.Depth / 2;
+            // отзыв Графики на 0.3.59: точка захода упиралась в самый край карты (x = 1) — половина строя стояла бы за краем.
+            // Середина отряда — не ближе его полуразмера к краю
+            double edge = R.Ai.FlankEdgeK * Math.Max(m.P.Fp.Front, m.P.Fp.Depth) / 2 + 2;
             (double x, double y, double face) PointOn(int side)
             {
                 target.P.ToWorld(side * d, 0, out var px, out var py);
-                px = Clamp(px, Geo.W); py = Clamp(py, Geo.H);
+                px = ClampIn(px, Geo.W, edge); py = ClampIn(py, Geo.H, edge);
                 return (px, py, MoveSim.HeadingOf(target.P.X - px, target.P.Y - py));
             }
             bool Busy(int side)
@@ -369,7 +372,7 @@ namespace BattleCore
                     {
                         var far = PointOn(-nearSide);
                         double dFar = Busy(-nearSide) ? double.MaxValue : JsMath.Hypot(far.x - m.P.X, far.y - m.P.Y);
-                        if (JsMath.Hypot(Clamp(endX, Geo.W) - m.P.X, Clamp(endY, Geo.H) - m.P.Y) < dFar)
+                        if (JsMath.Hypot(ClampIn(endX, Geo.W, edge) - m.P.X, ClampIn(endY, Geo.H, edge) - m.P.Y) < dFar)
                         {
                             t.TargetId = end.P.U.Id; t.LineEnd = true;
                             string was = DoFlank(m, t);
@@ -386,7 +389,7 @@ namespace BattleCore
             if (A.FlankVia && ly < -target.P.Fp.Depth / 2 && -ly < A.FlankViaNearM && Math.Abs(lx) < d - A.HoldOffM)
             {
                 target.P.ToWorld(t.Side * d, Math.Min(ly, -target.P.Fp.Depth / 2 - A.FlankViaAheadM), out var vx0, out var vy0);
-                mv.ViaX = Clamp(vx0, Geo.W); mv.ViaY = Clamp(vy0, Geo.H);
+                mv.ViaX = ClampIn(vx0, Geo.W, edge); mv.ViaY = ClampIn(vy0, Geo.H, edge);
             }
             var pv = Preview(m, mv);
             if (pv.Note == "пути нет")
@@ -423,6 +426,7 @@ namespace BattleCore
             return true;
         }
         static double Clamp(double v, double max) => Math.Max(1, Math.Min(max - 1, v));
+        static double ClampIn(double v, double max, double edge) { edge = Math.Min(edge, max / 2); return Math.Max(edge, Math.Min(max - edge, v)); }
         double TurnsOf(Mover m, OrderPreview p) => Math.Ceiling(p.Cost / Math.Max(1, BattleMap.UnitSpeed(m.P.U, R)) - 1e-6);   // ходов на весь путь
         static double Dist(Mover a, Mover b) => JsMath.Hypot(a.P.X - b.P.X, a.P.Y - b.P.Y);
         // точка на линии от foe к m в dist м от центра foe

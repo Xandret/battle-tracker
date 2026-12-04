@@ -41,7 +41,7 @@ namespace BattleCore
             {
                 // путь на этот ход — к нынешнему месту у цели
                 if (!FollowPoint(m, o, out var fx0, out var fy0, out var ff0)) { p.Note = "цели нет"; return p; }
-                return Preview(m, new MoveOrder { X = fx0, Y = fy0, Facing = ff0, NormCap = o.NormCap });
+                return Preview(m, new MoveOrder { X = fx0, Y = fy0, Facing = ff0, NormCap = o.NormCap, Avoid = FollowAvoid(m) });
             }
             double norm = double.IsNaN(o.NormCap) || o.NormCap <= 0 ? BattleMap.UnitSpeed(u, R) : Math.Min(BattleMap.UnitSpeed(u, R), o.NormCap);   // темп группы
             double tx = o.X, ty = o.Y, face = o.Facing, stop = 0;
@@ -69,7 +69,7 @@ namespace BattleCore
                 else { tx = t.P.X; ty = t.P.Y; stop = (t.P.Fp.Depth + m.P.Fp.Depth) / 2; }
             }
             tx = Math.Max(0, Math.Min(Geo.W - 1e-6, tx)); ty = Math.Max(0, Math.Min(Geo.H - 1e-6, ty));
-            var F = FlowField.Build(Geo, R, BattleMap.IsHorse(u), tx, ty, m.NominalFp.Front / 2, null, m.Pass);
+            var F = FlowField.Build(Geo, R, BattleMap.IsHorse(u), tx, ty, m.NominalFp.Front / 2, o.Avoid, m.Pass);
             List<(double x, double y)> route;
             if (F == null) route = new List<(double x, double y)> { (m.P.X, m.P.Y), (tx, ty) };
             else
