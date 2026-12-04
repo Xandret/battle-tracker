@@ -240,9 +240,9 @@ namespace Journal.Play
                     {
                         if (c.Won) return 1;
                         if (!c.Final) return c.Mine.Any(GoalCtx.Fights) ? 0 : -1;
-                        // вершина удержана: на ней (0,7 радиуса холма) стоит твой отряд и не бежит. Врага рядом не считаем: линия боя проходит
+                        // вершина удержана: на холме (весь радиус) стоит твой отряд и не бежит. Врага рядом не считаем: линия боя проходит
                         // по самой вершине, и прежнее «врага на вершине нет» не выполнялось, даже когда строй устоял (прогон ботом 03.12.2026). Черновик
-                        return c.Mine.Any(m => GoalCtx.Fights(m) && GoalCtx.Near(m, HillX, HillY, HillR * 0.7)) ? 1 : -1;
+                        return c.Mine.Any(m => GoalCtx.Fights(m) && GoalCtx.Near(m, HillX, HillY, HillR)) ? 1 : -1;   // весь нарисованный холм (110 м): при 0,7 отряды стартовой линии стояли в 76,5 м при пороге 77 — черновик до ГМа
                     }),
                     Extra("Ни один твой отряд не бежал", c => c.Mine.Any(m => m.Fleeing || m.Gone || m.P.U.Status == "fled") ? -1 : c.Final ? 1 : 0),
                     Extra("Вражеская конница разбита: бежит или уничтожена", c => c.Foes.Where(m => m.P.U.Type == "cavalry").All(m => !GoalCtx.Fights(m)) ? 1 : c.Final ? -1 : 0),
